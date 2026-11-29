@@ -38,7 +38,9 @@ final class LivewireSourceMapController
 
         // WHY gp247_namespace(): like every GP247 route, a developer can replace this controller with
         // app/GP247/SecurityHeaders/Http/LivewireSourceMapController.php without editing vendor/.
-        $controller = gp247_namespace(self::class);
+        // WHY function_exists: this runs on every boot, also before install (composer's
+        // package:discover on a fresh project), when the gp247_* helpers are not loaded yet.
+        $controller = function_exists('gp247_namespace') ? gp247_namespace(self::class) : self::class;
 
         Route::get(EndpointResolver::mapPath(csp: false), [$controller, 'standard']);
         Route::get(EndpointResolver::mapPath(csp: true), [$controller, 'csp']);
