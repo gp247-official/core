@@ -36,8 +36,12 @@ final class LivewireSourceMapController
             return;
         }
 
-        Route::get(EndpointResolver::mapPath(csp: false), [self::class, 'standard']);
-        Route::get(EndpointResolver::mapPath(csp: true), [self::class, 'csp']);
+        // WHY gp247_namespace(): like every GP247 route, a developer can replace this controller with
+        // app/GP247/SecurityHeaders/Http/LivewireSourceMapController.php without editing vendor/.
+        $controller = gp247_namespace(self::class);
+
+        Route::get(EndpointResolver::mapPath(csp: false), [$controller, 'standard']);
+        Route::get(EndpointResolver::mapPath(csp: true), [$controller, 'csp']);
     }
 
     /**
