@@ -32,6 +32,8 @@ final class ListSearchLanguage
             // (e.g. product.alias) carry HTML badges that cannot go in a placeholder.
             'admin.search.col_alias' => ['en' => 'URL alias', 'vi' => 'Đường dẫn (alias)', 'ja' => 'URLエイリアス'],
             'admin.search.col_id' => ['en' => 'ID', 'vi' => 'ID', 'ja' => 'ID'],
+            // Pagination of a list whose total is still being counted (partials/pagination-pending, US-UI-002).
+            'admin.pagination.counting' => ['en' => 'counting…', 'vi' => 'đang đếm…', 'ja' => '集計中…'],
         ];
     }
 
