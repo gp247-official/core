@@ -16,8 +16,8 @@ use GP247\Core\AdminShell\Infrastructure\ConfigForm;
  * flags were dead config (no reader) and were removed (modification 20260812T142238).
  *
  * @aidlc-unit admin-shell
- * @aidlc-story US-AUI-cache-config-hardening
- * @aidlc-adr admin-shell_cache-config-hardening
+ * @aidlc-story US-AUI-cache-config-hardening, US-AUI-performance-cache-screen
+ * @aidlc-adr admin-shell_cache-config-hardening, admin-shell_performance-cache-screen
  */
 class CacheConfigForm extends ConfigForm
 {
@@ -70,7 +70,9 @@ class CacheConfigForm extends ConfigForm
      */
     protected function heading(): string
     {
-        return gp247_language_render('admin.cache.title');
+        // First column header of the settings table; the Performance & cache screen that embeds
+        // this form already titles the section (admin.cache.lookup_title).
+        return gp247_language_render('admin.cache.field');
     }
 
     /**

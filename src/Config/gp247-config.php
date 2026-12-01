@@ -172,6 +172,12 @@ return [
         // plugin (e.g. in-marketplace payment) does NOT append, staying GLOBAL (owner
         // only). ADR plugin-manager_per-store-plugin-config.
         'store_scoped_segments' => [],
+        // Seam: extra buttons of the "Performance & cache" screen (key => label, hint, class, sort).
+        // The class implements GP247\Core\Support\Cache\CacheAction; packages and plugins
+        // runtime-append their own (gp247/front adds "sitemap"). The core's own buttons live in
+        // CacheActionRegistry, so a site with an older published copy of this file keeps them.
+        // ADR admin-shell_performance-cache-screen.
+        'cache_actions' => [],
 
          // Default, all tables have prefix GP247_DB_PREFIX can be customized add new fields.
         'schema_customize' => env('GP247_ADMIN_SCHEMA_CUSTOMIZE', ''), //List tables can be customized add new fields, ex: 'table1,table2'
