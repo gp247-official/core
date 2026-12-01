@@ -29,6 +29,13 @@ final class WebhookDispatcher
     /** Cache key of the unix time the earliest pending delivery is due. */
     public const DUE_KEY = 'gp247:api-webhook-due';
 
+    /**
+     * Seconds a marker written by refreshDue() lives. WHY: refreshDue() reads the table then
+     * writes; a delivery another request creates in between can be hidden by that write. The
+     * marker then expires and is rebuilt, so a hidden delivery waits at most this long.
+     */
+    public const DUE_TTL = 600;
+
     private const LOCK = 'gp247:api-webhook-run';
 
     /** Sends per run. */
@@ -274,7 +281,8 @@ final class WebhookDispatcher
      *
      * WHY 0 rather than forgetting the key: a missing marker means "unknown" and is rebuilt from
      * the table, so "nothing pending" must be a value — a site without webhooks then reads the
-     * cache once per request and queries nothing.
+     * cache once per request and queries nothing. The marker lives DUE_TTL seconds (see there),
+     * so a site with the delivery table looks it up again at most once per DUE_TTL.
      *
      * @return void
      *
@@ -283,18 +291,15 @@ final class WebhookDispatcher
     private static function refreshDue(): void
     {
         if (!self::ready()) {
-            Cache::forever(self::DUE_KEY, 0);
+            Cache::put(self::DUE_KEY, 0, self::DUE_TTL);
 
             return;
         }
         $active = array_keys(self::activeWebhooks());
         $next = $active === [] ? null : AdminApiWebhookDelivery::query()->where('status', AdminApiWebhookDelivery::PENDING)
             ->whereIn('webhook_id', $active)->min('next_attempt_at');
-        if ($next === null) {
-            Cache::forever(self::DUE_KEY, 0);
-        } else {
-            Cache::forever(self::DUE_KEY, \Illuminate\Support\Carbon::parse($next)->getTimestamp());
-        }
+        $due = $next === null ? 0 : \Illuminate\Support\Carbon::parse($next)->getTimestamp();
+        Cache::put(self::DUE_KEY, $due, self::DUE_TTL);
     }
 
     /**

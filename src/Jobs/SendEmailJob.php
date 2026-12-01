@@ -2,6 +2,7 @@
 
 namespace GP247\Core\Jobs;
 
+use GP247\Core\Support\Runtime\RuntimeState;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,30 +34,61 @@ class SendEmailJob implements ShouldQueue
     /** @var int Seconds to wait between retries. */
     public $backoff = 60;
 
-    /**
-     * Create a new job instance.
-     *
-     * @return void
-     */
     public $view;
     public $dataView;
     public $emailConfig;
     public $attach;
+
+    /**
+     * @var string|null Store of the request that queued the mail. Null on a job queued by an
+     *                  earlier version (unserialize keeps this default): it is sent as before.
+     */
+    public ?string $storeId = null;
+
+    /** @var string|null Language of the request that queued the mail. */
+    public ?string $locale = null;
+
+    /**
+     * Create a new job instance, remembering the store and language of the request queueing it.
+     *
+     * WHY: a worker has no request, so it would otherwise send every mail as the root store and
+     * in the default language. Only the two codes travel on the queue, never the mail settings.
+     *
+     * @param string $view
+     * @param array  $dataView
+     * @param array  $emailConfig
+     * @param array  $attach
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-queued-mail-store-context
+     */
     public function __construct($view, array $dataView = [], array $emailConfig = [], array $attach = [])
     {
         $this->view = $view;
         $this->dataView = $dataView;
         $this->emailConfig = $emailConfig;
         $this->attach = $attach;
+        $storeId = (string) config('app.storeId', '');
+        $this->storeId = $storeId !== '' ? $storeId : null;
+        $locale = (string) app()->getLocale();
+        $this->locale = $locale !== '' ? $locale : null;
     }
 
     /**
-     * Execute the job.
+     * Send the mail as the store and in the language of the request that queued it.
      *
      * @return void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-queued-mail-store-context, US-CMP-mail-delivery-hardening
+     * @aidlc-adr compat-foundation_worker-runtime-refresh
      */
     public function handle()
     {
-        gp247_mail_process_send($this->view, $this->dataView, $this->emailConfig, $this->attach, true);
+        RuntimeState::forStore(
+            $this->storeId,
+            $this->locale,
+            fn () => gp247_mail_process_send($this->view, $this->dataView, $this->emailConfig, $this->attach, true)
+        );
     }
 }

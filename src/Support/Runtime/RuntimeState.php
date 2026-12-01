@@ -46,6 +46,73 @@ final class RuntimeState
     /** @var array<string, mixed>|null File configuration of RUNTIME_KEYS, taken before the first bootDefault(). */
     private static ?array $snapshot = null;
 
+    /** @var callable|null Applies the database settings for a store id, or for the request's domain when null. */
+    private static $reapply = null;
+
+    /**
+     * Register the function that applies the database settings (CoreServiceProvider::bootDefault()).
+     *
+     * @param callable(?string): void $reapply Receives a store id, or null to resolve it from the domain.
+     * @return void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-queued-mail-store-context
+     */
+    public static function setReapply(callable $reapply): void
+    {
+        self::$reapply = $reapply;
+    }
+
+    /**
+     * Run $run as the given store and in the given language, then put back what the process had:
+     * runtime configuration, language, URL root and mailers. Used by queued jobs, which run
+     * without the request that created them.
+     *
+     * A store that no longer exists runs as the root store; a language that is not active keeps
+     * the current one. Links built while $run renders are rooted at the store's configured domain
+     * (gp247_mail_link_scope()). Applying the store's settings failing is reported and re-thrown
+     * so the job is retried.
+     *
+     * @param string|null $storeId Store id; null keeps the current store.
+     * @param string|null $locale  Language code; null keeps the current language.
+     * @param callable    $run
+     * @return mixed What $run returned.
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-queued-mail-store-context
+     * @aidlc-adr compat-foundation_worker-runtime-refresh
+     */
+    public static function forStore(?string $storeId, ?string $locale, callable $run)
+    {
+        if (($storeId ?? '') === '' && ($locale ?? '') === '') {
+            return $run();
+        }
+
+        $running = self::current();
+        $runningLocale = app()->getLocale();
+        $switched = false;
+        try {
+            $target = ($storeId ?? '') === '' ? null : self::existingStore($storeId);
+            if ($target !== null && $target !== (string) config('app.storeId') && self::$reapply !== null) {
+                $switched = true;
+                self::applyStore($target);
+            }
+            if (($locale ?? '') !== '' && self::activeLanguage($locale)) {
+                app()->setLocale($locale);
+            }
+
+            return function_exists('gp247_mail_link_scope') ? gp247_mail_link_scope($run) : $run();
+        } finally {
+            config($running);
+            if (app()->getLocale() !== $runningLocale) {
+                app()->setLocale($runningLocale);
+            }
+            if ($switched) {
+                self::forgetMailers();
+            }
+        }
+    }
+
     /**
      * Register a function that forgets a per-process memo. A name registered twice is replaced.
      *
@@ -102,9 +169,7 @@ final class RuntimeState
         }
 
         self::attempt(static function (): void {
-            if (app()->resolved('mail.manager')) {
-                app('mail.manager')->forgetMailers();
-            }
+            self::forgetMailers();
         });
     }
 
@@ -117,6 +182,60 @@ final class RuntimeState
     {
         self::$memos = [];
         self::$snapshot = null;
+        self::$reapply = null;
+    }
+
+    /**
+     * Put the runtime keys back to the file configuration and apply the settings of $storeId.
+     *
+     * @param string $storeId
+     * @return void
+     * @throws \Throwable When the settings cannot be applied (reported first).
+     */
+    private static function applyStore(string $storeId): void
+    {
+        try {
+            if (self::$snapshot !== null) {
+                // WHY: same order as refresh() — a store without SMTP must get the file mailer,
+                // not keep the SMTP keys of the store applied before.
+                config(self::$snapshot);
+            }
+            (self::$reapply)($storeId);
+            self::forgetMailers();
+        } catch (\Throwable $e) {
+            self::report($e);
+            throw $e;
+        }
+    }
+
+    /**
+     * @param string $storeId
+     * @return string The store id when that store exists, otherwise the root store id.
+     */
+    private static function existingStore(string $storeId): string
+    {
+        return \GP247\Core\Models\AdminStore::getListAll()->has($storeId) ? $storeId : (string) GP247_STORE_ID_ROOT;
+    }
+
+    /**
+     * @param string $locale
+     * @return bool Whether $locale is an active language of the site.
+     */
+    private static function activeLanguage(string $locale): bool
+    {
+        return \GP247\Core\Models\AdminLanguage::getListActive()->has($locale);
+    }
+
+    /**
+     * Drop the mailers built so far, so the next mail uses the configuration now in force.
+     *
+     * @return void
+     */
+    private static function forgetMailers(): void
+    {
+        if (app()->resolved('mail.manager')) {
+            app('mail.manager')->forgetMailers();
+        }
     }
 
     /**

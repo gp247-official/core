@@ -149,6 +149,26 @@ if (!function_exists('gp247_mail_link_origin') && !in_array('gp247_mail_link_ori
 if (!function_exists('gp247_mail_link_url') && !in_array('gp247_mail_link_url', config('gp247_functions_except', []))) {
     function gp247_mail_link_url(callable $build): string
     {
+        return (string) gp247_mail_link_scope($build);
+    }
+}
+
+/**
+ * Run $run with every URL it builds rooted at the configured origin of the current store
+ * (gp247_mail_link_origin), then give the URL generator back. Used to build a secret-bearing
+ * link (gp247_mail_link_url) and to render a queued mail, which has no request to take a
+ * domain from.
+ *
+ * @param callable $run
+ * @return mixed What $run returned.
+ *
+ * @aidlc-unit compat-foundation
+ * @aidlc-story US-CMP-mail-link-configured-domain, US-CMP-queued-mail-store-context
+ * @aidlc-adr compat-foundation_forwarded-header-trust
+ */
+if (!function_exists('gp247_mail_link_scope') && !in_array('gp247_mail_link_scope', config('gp247_functions_except', []))) {
+    function gp247_mail_link_scope(callable $run)
+    {
         [$origin, $scheme] = gp247_mail_link_origin();
 
         $original = app('url');
@@ -163,7 +183,7 @@ if (!function_exists('gp247_mail_link_url') && !in_array('gp247_mail_link_url', 
         app()->instance('url', $pinned);
         \Illuminate\Support\Facades\URL::clearResolvedInstance('url');
         try {
-            return (string) $build();
+            return $run();
         } finally {
             app()->instance('url', $original);
             \Illuminate\Support\Facades\URL::clearResolvedInstance('url');

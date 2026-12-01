@@ -400,6 +400,8 @@ class CoreServiceProvider extends ServiceProvider
             \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.language', [\GP247\Core\Models\AdminLanguage::class, 'forgetMemo']);
             \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.language_text', [\GP247\Core\Models\Languages::class, 'forgetMemo']);
             \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.country', [\GP247\Core\Models\AdminCountry::class, 'forgetMemo']);
+            // A queued job applies the settings of the store that queued it (US-CMP-queued-mail-store-context).
+            \GP247\Core\Support\Runtime\RuntimeState::setReapply(fn (?string $storeId = null) => $this->bootDefault($storeId));
             \Illuminate\Support\Facades\Event::listen(
                 \Illuminate\Queue\Events\JobProcessing::class,
                 function (\Illuminate\Queue\Events\JobProcessing $event): void {
@@ -708,20 +710,23 @@ class CoreServiceProvider extends ServiceProvider
      * before each job, after RuntimeState put the file configuration back
      * (ADR compat-foundation_worker-runtime-refresh).
      *
+     * @param string|null $storeId Store to apply; null resolves it from the request's domain. A
+     *                             queued job passes the store of the request that queued it.
      * @return void
      *
      * @aidlc-unit compat-foundation
-     * @aidlc-story US-CMP-worker-runtime-refresh, US-CMP-mail-delivery-hardening
+     * @aidlc-story US-CMP-worker-runtime-refresh, US-CMP-mail-delivery-hardening, US-CMP-queued-mail-store-context
      * @aidlc-adr compat-foundation_worker-runtime-refresh
      */
-    public function bootDefault()
+    public function bootDefault(?string $storeId = null)
     {
         // Set store id
         // Default is domain root
-        $storeId = GP247_STORE_ID_ROOT;
+        $requested = $storeId;
+        $storeId = $requested ?? GP247_STORE_ID_ROOT;
 
         //Process for multi store
-        if (gp247_store_check_multi_partner_installed() ||  gp247_store_check_multi_store_installed()) {
+        if ($requested === null && (gp247_store_check_multi_partner_installed() ||  gp247_store_check_multi_store_installed())) {
             $domain = gp247_store_process_domain(url('/'));
             $arrDomain = AdminStore::getDomainStore();
             if (in_array($domain, $arrDomain)) {
