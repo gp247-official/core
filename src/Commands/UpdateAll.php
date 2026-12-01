@@ -202,8 +202,13 @@ class UpdateAll extends GP247Command
         $published = $this->runPublish($tokens);
 
         $this->info('==> gp247:cache-rebuild');
-        $this->runArtisan('gp247:cache-rebuild');
-        $done[] = 'gp247:cache-rebuild';
+        if ($this->runArtisan('gp247:cache-rebuild') !== Command::SUCCESS) {
+            // WHY only a warning: the data steps above are done; failing the whole update would
+            // push people to run it again. The site runs without its config / route cache.
+            $this->warn('Cache rebuild failed - the site runs without its config / route cache. Fix the cause (see the log), then run: php artisan gp247:cache-rebuild');
+        } else {
+            $done[] = 'gp247:cache-rebuild';
+        }
 
         $this->hintTemplatePrune();
 

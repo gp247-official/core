@@ -26,7 +26,14 @@ class CacheRebuild extends GP247Command
      */
     protected function handleGp247(): int
     {
-        gp247_extension_after_update();
+        try {
+            \GP247\Core\Support\Cache\FrameworkCacheRebuilder::rebuildNow();
+        } catch (\Throwable $e) {
+            gp247_report($e->getMessage());
+
+            // WHY a failure: the site was using a cache that is now gone or stale; scripts must know.
+            return $this->respondFailure('cache_rebuild_failed', 'Cache rebuild failed - details are in the site error log.');
+        }
         $this->info('Cache rebuilt.');
         return $this->respondSuccess(['rebuilt' => true]);
     }

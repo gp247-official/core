@@ -1,7 +1,6 @@
 <?php
 use GP247\Core\Models\AdminConfig;
 use GP247\Core\Models\AdminHome;
-use Illuminate\Support\Facades\Artisan;
 
 if (!function_exists('gp247_extension_version_in_required_core_ranges') && !in_array('gp247_extension_version_in_required_core_ranges', config('gp247_functions_except', []))) {
     /**
@@ -364,10 +363,14 @@ if (!function_exists('gp247_extension_after_update') && !in_array('gp247_extensi
      * (their cache file exists) — never forcing caching on a site that runs uncached.
      * Always clears the compiled Blade views so freshly published views take effect.
      *
-     * Runs entirely under try/catch with soft-degrade (`gp247_report`) so a restricted
-     * shared host that cannot write these caches never turns a lifecycle action fatal.
+     * In a web request the route / config caches are rebuilt right after the response and the
+     * compiled views are cleared now; on the command line everything is rebuilt at once. See
+     * GP247\Core\Support\Cache\FrameworkCacheRebuilder for why.
      *
-     * @return void
+     * Soft-degrade (`gp247_report`, never throws) so a restricted shared host that cannot write
+     * these caches never turns a lifecycle action fatal.
+     *
+     * @return bool False when a cache the site uses could not be built again (command line).
      *
      * @aidlc-unit system-cli
      * @aidlc-story US-CLI-003
@@ -376,30 +379,13 @@ if (!function_exists('gp247_extension_after_update') && !in_array('gp247_extensi
     function gp247_extension_after_update()
     {
         try {
-            // WHY: detect the route/config cache files via Laravel's own accessors instead
-            // of a hardcoded name (`routes-v7.php`/`config.php`). The route-cache filename
-            // carries a framework format-version suffix (v6 -> v7 historically) and both
-            // paths honor the APP_ROUTES_CACHE / APP_CONFIG_CACHE env overrides; a literal
-            // name silently stops matching after a framework bump, leaving stale caches.
-            if (file_exists(app()->getCachedRoutesPath())) {
-                Artisan::call('route:clear');
-                Artisan::call('route:cache');
-            }
+            \GP247\Core\Support\Cache\FrameworkCacheRebuilder::rebuild();
 
-            if (file_exists(app()->getCachedConfigPath())) {
-                Artisan::call('config:clear');
-                Artisan::call('config:cache');
-            }
-
-            // WHY: clear compiled Blade unconditionally. Unlike route/config, `view:clear`
-            // only deletes regenerated-on-demand files (storage/framework/views/*.php) — it
-            // never creates a persistent cache the site did not opt into. Blade's mtime-based
-            // recompile misses a newly published view whose mtime is <= the stale compiled
-            // file (tarball checkout keeping old timestamps, clock skew in containers), so an
-            // explicit clear is required for `--publish` and every extension flow to take effect.
-            Artisan::call('view:clear');
+            return true;
         } catch (\Throwable $e) {
             gp247_report($e->getMessage());
+
+            return false;
         }
     }
 }
