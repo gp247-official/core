@@ -101,7 +101,7 @@ final class AuthorizeAdminAction
      * @return string|null Deny reason when vetoed; null to let RBAC decide.
      *
      * @aidlc-unit admin-shell-rbac
-     * @aidlc-story US-multi-store-pro-store-admin-fence
+     * @aidlc-story US-multi-store-pro-store-admin-fence, US-RBAC-action-fence-fail-closed
      * @aidlc-adr admin-shell_action-fence-seam
      */
     private function fenceVeto(AdminUserContract $user, ?string $screenUri, string $action): ?string
@@ -114,14 +114,42 @@ final class AuthorizeAdminAction
         try {
             $veto = $fence($user, $screenUri, $action);
         } catch (\Throwable $e) {
-            if (function_exists('gp247_report')) {
-                gp247_report($e);
-            }
+            self::reportFenceError($e);
 
             return 'action_fence_error';
         }
 
         return (is_string($veto) && $veto !== '') ? $veto : null;
+    }
+
+    /**
+     * Report a fence failure without ever letting the report change the denial.
+     *
+     * WHY best effort: gp247_report() needs config() and writes the daily log unguarded, so a
+     * missing container (unit tests) or a log directory without write permission (shared hosts)
+     * would otherwise turn the fail-closed denial into an exception. When reporting itself
+     * fails, one line goes to PHP's own error log so the failure is not lost.
+     *
+     * @param \Throwable $e The fence's error.
+     * @return void
+     *
+     * @aidlc-unit admin-shell-rbac
+     * @aidlc-story US-RBAC-action-fence-fail-closed
+     * @aidlc-adr admin-shell_action-fence-seam
+     */
+    private static function reportFenceError(\Throwable $e): void
+    {
+        $app = \Illuminate\Container\Container::getInstance();
+        if (!function_exists('gp247_report') || $app === null || !$app->bound('config')) {
+            return;
+        }
+
+        try {
+            gp247_report($e);
+        } catch (\Throwable $reportError) {
+            error_log('GP247 action fence error ' . get_class($e) . ': ' . $e->getMessage()
+                . ' (could not be reported: ' . get_class($reportError) . ': ' . $reportError->getMessage() . ')');
+        }
     }
 
     /**
