@@ -258,6 +258,7 @@ class CoreServiceProvider extends ServiceProvider
             \GP247\Core\Support\Health\RawOutputScanCheck::class,
             \GP247\Core\Backup\Infrastructure\VaultExposedCheck::class,
             \GP247\Core\PersonalData\Infrastructure\Requests\PersonalDataCheck::class,
+            \GP247\Core\Support\Health\CacheStoreCheck::class,
         ] as $alertCheck) {
             \GP247\Core\AdminShell\Support\AdminAlertRegistry::register($alertCheck);
         }
@@ -337,6 +338,9 @@ class CoreServiceProvider extends ServiceProvider
             // that does not exist yet (core 3.10.3 crashed every request of a fresh site).
             if ($installed) {
                 $this->app->booted(fn () => \GP247\Core\Api\Sync\WebhookDispatcher::kickIfDue());
+                // Expired rows of the `database` cache table are removed a batch an hour after the
+                // response — Laravel only removes the ones read again (US-CMP-cache-table-prune).
+                $this->app->terminating(static fn () => \GP247\Core\Support\Cache\CacheTablePruner::pruneIfDue());
             }
 
             // A maintenance mode left by a restore that can no longer finish is turned off on the
@@ -385,6 +389,28 @@ class CoreServiceProvider extends ServiceProvider
                 echo $msg;
                 exit;
             }
+
+            // A queue worker keeps running between jobs: before each job, forget the memo and apply
+            // the saved settings again, or mail goes out with the SMTP settings loaded at worker
+            // start (US-CMP-worker-runtime-refresh). The file configuration is kept first so that
+            // turning SMTP mode off brings it back.
+            \GP247\Core\Support\Runtime\RuntimeState::snapshot();
+            \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.config', [\GP247\Core\Models\AdminConfig::class, 'forgetMemo']);
+            \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.store', [AdminStore::class, 'forgetMemo']);
+            \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.language', [\GP247\Core\Models\AdminLanguage::class, 'forgetMemo']);
+            \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.language_text', [\GP247\Core\Models\Languages::class, 'forgetMemo']);
+            \GP247\Core\Support\Runtime\RuntimeState::registerMemo('core.country', [\GP247\Core\Models\AdminCountry::class, 'forgetMemo']);
+            \Illuminate\Support\Facades\Event::listen(
+                \Illuminate\Queue\Events\JobProcessing::class,
+                function (\Illuminate\Queue\Events\JobProcessing $event): void {
+                    // WHY skip: a sync / deferred job runs inside the current request; resetting the
+                    // settings there would undo what the request set (store being served, mailer).
+                    if ($event->job instanceof \Illuminate\Queue\Jobs\SyncJob) {
+                        return;
+                    }
+                    \GP247\Core\Support\Runtime\RuntimeState::refresh(fn () => $this->bootDefault());
+                }
+            );
 
             //Boot process GP247
             try {
@@ -674,6 +700,20 @@ class CoreServiceProvider extends ServiceProvider
         });
     }
 
+    /**
+     * Apply the settings saved in the database to the runtime configuration: current store,
+     * log channel, store name, mail transport and sender.
+     *
+     * Must stay safe to call more than once in one process: a queue worker calls it again
+     * before each job, after RuntimeState put the file configuration back
+     * (ADR compat-foundation_worker-runtime-refresh).
+     *
+     * @return void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-worker-runtime-refresh, US-CMP-mail-delivery-hardening
+     * @aidlc-adr compat-foundation_worker-runtime-refresh
+     */
     public function bootDefault()
     {
         // Set store id

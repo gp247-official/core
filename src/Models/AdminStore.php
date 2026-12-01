@@ -24,6 +24,30 @@ class AdminStore extends Model
     protected static $listStoreId = null;
     protected static $listStoreCode = null;
     protected static $getStoreDomainByCode = null;
+
+    /**
+     * Forget the per-process memo of stores, so the next read sees rows written since —
+     * a long-running queue worker calls this before each job (RuntimeState).
+     *
+     * @return void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-worker-runtime-refresh
+     * @aidlc-adr compat-foundation_worker-runtime-refresh
+     */
+    public static function forgetMemo(): void
+    {
+        self::$getAll = null;
+        self::$getStoreActive = null;
+        self::$getCodeActive = null;
+        self::$getDomainPartner = null;
+        self::$getDomainStore = null;
+        self::$getListAllActive = null;
+        self::$arrayStoreId = null;
+        self::$listStoreId = null;
+        self::$listStoreCode = null;
+        self::$getStoreDomainByCode = null;
+    }
     
     public function descriptions()
     {

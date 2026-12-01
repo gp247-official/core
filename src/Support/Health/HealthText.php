@@ -38,19 +38,20 @@ final class HealthText
     }
 
     /**
-     * Security help page in the admin's language (vi/en/ja, else en).
+     * Help page in the admin's language (vi/en/ja, else en).
      *
-     * @param string $page Page slug, e.g. "security-production-config".
+     * @param string $page    Page slug, e.g. "security-production-config".
+     * @param string $section Docs folder of the page ("security", "system").
      * @return string
      */
-    public static function doc(string $page): string
+    public static function doc(string $page, string $section = 'security'): string
     {
         $locale = function_exists('gp247_get_locale') ? (string) gp247_get_locale() : (string) app()->getLocale();
         if (!in_array($locale, self::DOC_LOCALES, true)) {
             $locale = 'en';
         }
 
-        return self::DOCS_BASE . '/' . $locale . '/docs/security/' . $page . '.html';
+        return self::DOCS_BASE . '/' . $locale . '/docs/' . $section . '/' . $page . '.html';
     }
 
     /**

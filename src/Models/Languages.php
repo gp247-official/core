@@ -13,6 +13,21 @@ class Languages extends Model
     private static $getList = [];
     protected $connection = GP247_DB_CONNECTION;
 
+    /**
+     * Forget the per-process memo of language text, so the next read sees rows written
+     * since — a long-running queue worker calls this before each job (RuntimeState).
+     *
+     * @return void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-worker-runtime-refresh
+     * @aidlc-adr compat-foundation_worker-runtime-refresh
+     */
+    public static function forgetMemo(): void
+    {
+        self::$getList = [];
+    }
+
 
     public static function getListAll($location)
     {

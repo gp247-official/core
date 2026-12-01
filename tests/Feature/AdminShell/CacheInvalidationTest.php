@@ -2,6 +2,9 @@
 
 namespace GP247\Core\Tests\Feature\AdminShell;
 
+use GP247\Core\Models\AdminConfig;
+use GP247\Core\Models\AdminCountry;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use GP247\Core\Tests\TestCase;
 
@@ -18,6 +21,8 @@ use GP247\Core\Tests\TestCase;
  */
 class CacheInvalidationTest extends TestCase
 {
+    use DatabaseTransactions;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -99,5 +104,27 @@ class CacheInvalidationTest extends TestCase
 
         $this->assertSame(0, $response['error']);
         $this->assertSame('cache_category', $response['action']);
+    }
+
+    /**
+     * The cached title list is an array on the first and on later reads, even when the key
+     * expires between "is it cached?" and "read it" (one-step read, Cache::remember).
+     *
+     * @return void
+     */
+    public function test_the_cached_title_list_is_an_array_on_the_first_and_on_later_reads(): void
+    {
+        foreach (["cache_status", "cache_country"] as $key) {
+            AdminConfig::setConfigValue("global", $key, GP247_STORE_ID_GLOBAL, "1");
+        }
+        AdminConfig::forgetMemo();
+        // The key is reported present, then gone when read: the old two-step read returned null.
+        Cache::shouldReceive("has")->andReturn(true);
+        Cache::shouldReceive("get")->andReturnNull();
+        Cache::shouldReceive("put")->andReturnTrue();
+        Cache::shouldReceive("remember")->andReturnUsing(fn ($key, $ttl, $build) => $build());
+
+        $this->assertIsArray(AdminCountry::getCodeAll());
+        $this->assertIsArray(AdminCountry::getCodeAll());
     }
 }

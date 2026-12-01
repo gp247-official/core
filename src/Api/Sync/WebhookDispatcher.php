@@ -88,7 +88,13 @@ final class WebhookDispatcher
     {
         try {
             $due = Cache::get(self::DUE_KEY);
-            if ($due !== null && (int) $due <= time()) {
+            if ($due === null) {
+                // WHY: the marker is gone (cache cleared): rebuild it once from the delivery table,
+                // or a pending retry waits until the next event (RISK-OPS-webhook-due-flag-lost).
+                self::refreshDue();
+                $due = Cache::get(self::DUE_KEY);
+            }
+            if ((int) $due > 0 && (int) $due <= now()->getTimestamp()) {
                 self::schedule();
             }
         } catch (\Throwable $e) {
@@ -257,22 +263,35 @@ final class WebhookDispatcher
     private static function markDue(int $timestamp): void
     {
         $current = Cache::get(self::DUE_KEY);
-        if ($current === null || (int) $current > $timestamp) {
+        // 0 = nothing pending, so any new delivery moves the marker.
+        if ($current === null || (int) $current <= 0 || (int) $current > $timestamp) {
             Cache::forever(self::DUE_KEY, $timestamp);
         }
     }
 
     /**
-     * Point the due marker at the earliest pending delivery, or drop it.
+     * Point the due marker at the earliest pending delivery, or set it to 0 (nothing pending).
+     *
+     * WHY 0 rather than forgetting the key: a missing marker means "unknown" and is rebuilt from
+     * the table, so "nothing pending" must be a value — a site without webhooks then reads the
+     * cache once per request and queries nothing.
      *
      * @return void
+     *
+     * @aidlc-story US-api-sync-webhook-delivery
      */
     private static function refreshDue(): void
     {
-        $next = AdminApiWebhookDelivery::query()->where('status', AdminApiWebhookDelivery::PENDING)
-            ->whereIn('webhook_id', array_keys(self::activeWebhooks()))->min('next_attempt_at');
+        if (!self::ready()) {
+            Cache::forever(self::DUE_KEY, 0);
+
+            return;
+        }
+        $active = array_keys(self::activeWebhooks());
+        $next = $active === [] ? null : AdminApiWebhookDelivery::query()->where('status', AdminApiWebhookDelivery::PENDING)
+            ->whereIn('webhook_id', $active)->min('next_attempt_at');
         if ($next === null) {
-            Cache::forget(self::DUE_KEY);
+            Cache::forever(self::DUE_KEY, 0);
         } else {
             Cache::forever(self::DUE_KEY, \Illuminate\Support\Carbon::parse($next)->getTimestamp());
         }

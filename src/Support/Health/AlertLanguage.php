@@ -72,6 +72,17 @@ final class AlertLanguage
                 'vi' => 'Trang quản trị đi qua một proxy chưa khai trong TRUSTED_PROXIES — link sinh ra là http:// (trình duyệt chặn thao tác quản trị vì mixed content) và mọi khách hiện cùng IP của proxy đó.',
                 'ja' => '管理画面へのアクセスが TRUSTED_PROXIES に未登録のプロキシを経由しています。リンクが http:// になり（ブラウザが混在コンテンツとして管理操作をブロック）、すべての訪問者がそのプロキシの IP として記録されます。',
             ],
+            'admin.alerts.cache_store_volatile' => [
+                'en' => 'The cache keeps nothing between requests — sign-in limits, locks and confirmation codes stop working.',
+                'vi' => 'Bộ nhớ cache không giữ gì giữa các request — giới hạn đăng nhập, khoá chống chạy trùng và mã xác nhận không còn tác dụng.',
+                'ja' => 'キャッシュがリクエスト間でデータを保持しません。ログイン制限、ロック、確認コードが機能しなくなります。',
+            ],
+            'admin.alerts.cache_store_backlog' => [
+                'en' => 'The cache table holds :count expired rows that have not been cleaned yet.',
+                'vi' => 'Bảng cache còn :count dòng đã hết hạn chưa được dọn.',
+                'ja' => 'キャッシュテーブルに未削除の期限切れ行が :count 件あります。',
+            ],
+            'admin.alerts.cache_store_ok' => ['en' => 'The cache store keeps data between requests', 'vi' => 'Bộ nhớ cache giữ được dữ liệu giữa các request', 'ja' => 'キャッシュはリクエスト間でデータを保持しています'],
             'admin.alerts.default_admin_password' => [
                 'en' => 'The account "admin" still signs in with the default password "admin".',
                 'vi' => 'Tài khoản "admin" vẫn đăng nhập được bằng mật khẩu mặc định "admin".',
