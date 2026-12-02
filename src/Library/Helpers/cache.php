@@ -132,3 +132,54 @@ if (!function_exists('gp247_cache_set') && !in_array('gp247_cache_set', config('
         Cache::put($cacheIndex, $value, $seconds);
     }
 }
+
+if (!function_exists('gp247_cache_lookup_enabled') && !in_array('gp247_cache_lookup_enabled', config('gp247_functions_except', []))) {
+    /**
+     * Whether the lookup lists (category, page, country titles) are worth caching: only when the
+     * default cache store keeps data in memory and is shared by every web server.
+     *
+     * WHY no setting: each list costs one small query; with the database or file driver a cached
+     * read costs about as much, so caching only helps with an in-memory store. That is a technical
+     * decision the site owner should not have to make (US-AUI-cache-config-hardening). apc and the
+     * Octane table are per server (a cleared group would stay stale on the other servers), and a
+     * failover store is not inspected, so those read the lists directly.
+     *
+     * @return bool
+     *
+     * @aidlc-unit admin-shell
+     * @aidlc-story US-AUI-cache-config-hardening
+     * @aidlc-adr admin-shell_cache-config-hardening
+     */
+    function gp247_cache_lookup_enabled(): bool
+    {
+        $store = (string) config('cache.default');
+        $driver = (string) config('cache.stores.' . $store . '.driver');
+
+        return in_array($driver, ['redis', 'memcached', 'dynamodb'], true);
+    }
+}
+
+if (!function_exists('gp247_cache_lookup') && !in_array('gp247_cache_lookup', config('gp247_functions_except', []))) {
+    /**
+     * Read a lookup list through the cache when gp247_cache_lookup_enabled(), else build it.
+     *
+     * WHY remember: a has() then get() pair returns null when the key expires between the two calls.
+     *
+     * @param string   $key   Cache key (embed gp247_cache_version() for lists cleared by group).
+     * @param callable $build Builds the list.
+     * @return mixed
+     *
+     * @aidlc-unit admin-shell
+     * @aidlc-story US-AUI-cache-config-hardening
+     * @aidlc-adr admin-shell_cache-config-hardening
+     */
+    function gp247_cache_lookup(string $key, callable $build)
+    {
+        if (!gp247_cache_lookup_enabled()) {
+            return $build();
+        }
+
+        // Ten minutes: categories and pages are also cleared by group when edited.
+        return Cache::remember($key, 600, $build);
+    }
+}

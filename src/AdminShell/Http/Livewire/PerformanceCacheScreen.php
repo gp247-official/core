@@ -11,9 +11,9 @@ use Illuminate\Contracts\View\View;
 
 /**
  * "Performance & cache" screen (route admin_cache_config.index): whether the cache store works,
- * buttons to clear / rebuild caches without a command line, when to move to Redis, and the
- * lookup-list cache settings (CacheConfigForm, embedded). Gated by `admin_config` like the
- * settings it replaced.
+ * buttons to clear / rebuild caches without a command line, and when to move to Redis. The lookup
+ * lists follow the cache driver (gp247_cache_lookup), so the screen has no cache settings. Gated by
+ * `admin_config` like the settings it replaced.
  *
  * @aidlc-unit admin-shell
  * @aidlc-story US-AUI-performance-cache-screen, US-AUI-cache-config-hardening
@@ -82,21 +82,6 @@ class PerformanceCacheScreen extends GP247AdminComponent
     }
 
     /**
-     * Language key of the one-line effect of the lookup-list cache on the current driver.
-     *
-     * @param string $driver
-     * @return string
-     */
-    private function lookupEffectKey(string $driver): string
-    {
-        return match ($driver) {
-            'redis', 'memcached', 'dynamodb', 'apc', 'octane' => 'admin.cache.lookup_effect_memory',
-            'array', 'null' => 'admin.cache.lookup_effect_none',
-            default => 'admin.cache.lookup_effect_database',
-        };
-    }
-
-    /**
      * @return View
      */
     public function render(): View
@@ -106,7 +91,6 @@ class PerformanceCacheScreen extends GP247AdminComponent
         return view('gp247-admin::livewire.performance-cache', [
             'status' => $status,
             'actions' => CacheActionRegistry::all(),
-            'lookupEffect' => gp247_language_render($this->lookupEffectKey($status['driver'])),
             'docUrl' => HealthText::doc('cache-system', 'system'),
         ])->layout('gp247-admin::layouts.admin', [
             'title' => gp247_language_render('admin.cache.title'),

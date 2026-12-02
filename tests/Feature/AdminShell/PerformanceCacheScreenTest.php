@@ -237,13 +237,14 @@ class PerformanceCacheScreenTest extends TestCase
         $this->assertDenied(fn () => Livewire::test(PerformanceCacheScreen::class));
     }
 
-    public function test_the_lookup_list_settings_are_shown_under_their_own_title(): void
+    public function test_the_screen_has_no_lookup_list_cache_settings(): void
     {
         $this->asUser(slugs: ['admin_config']);
 
+        // The lookup lists follow the cache driver; there is nothing for the owner to set.
         Livewire::test(PerformanceCacheScreen::class)
-            ->assertSeeHtml('data-testid="admin-shell-cache-lookup"')
-            ->assertSee(gp247_language_render('admin.cache.lookup_title'));
+            ->assertDontSeeHtml('data-testid="admin-shell-cache-lookup"')
+            ->assertDontSeeHtml('values.cache_status');
     }
 }
 

@@ -2,7 +2,6 @@
 
 namespace GP247\Core\Tests\Feature\AdminShell;
 
-use GP247\Core\Models\AdminConfig;
 use GP247\Core\Models\AdminCountry;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
@@ -114,15 +113,13 @@ class CacheInvalidationTest extends TestCase
      */
     public function test_the_cached_title_list_is_an_array_on_the_first_and_on_later_reads(): void
     {
-        foreach (["cache_status", "cache_country"] as $key) {
-            AdminConfig::setConfigValue("global", $key, GP247_STORE_ID_GLOBAL, "1");
-        }
-        AdminConfig::forgetMemo();
+        // An in-memory cache driver turns the lookup-list cache on (gp247_cache_lookup_enabled).
+        config(["cache.default" => "zz_memory", "cache.stores.zz_memory" => ["driver" => "redis"]]);
         // The key is reported present, then gone when read: the old two-step read returned null.
         Cache::shouldReceive("has")->andReturn(true);
         Cache::shouldReceive("get")->andReturnNull();
         Cache::shouldReceive("put")->andReturnTrue();
-        Cache::shouldReceive("remember")->andReturnUsing(fn ($key, $ttl, $build) => $build());
+        Cache::shouldReceive("remember")->twice()->andReturnUsing(fn ($key, $ttl, $build) => $build());
 
         $this->assertIsArray(AdminCountry::getCodeAll());
         $this->assertIsArray(AdminCountry::getCodeAll());

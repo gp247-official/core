@@ -15,6 +15,9 @@ use GP247\Core\AdminShell\Infrastructure\ConfigForm;
  * The legacy cache_product / cache_news / cache_category_cms / cache_content_cms
  * flags were dead config (no reader) and were removed (modification 20260812T142238).
  *
+ * @deprecated No longer on any screen: the lookup lists follow the cache driver
+ *             (gp247_cache_lookup). Kept for code that refers to the class; removed in 4.0.
+ *
  * @aidlc-unit admin-shell
  * @aidlc-story US-AUI-cache-config-hardening, US-AUI-performance-cache-screen
  * @aidlc-adr admin-shell_cache-config-hardening, admin-shell_performance-cache-screen
@@ -70,8 +73,7 @@ class CacheConfigForm extends ConfigForm
      */
     protected function heading(): string
     {
-        // First column header of the settings table; the Performance & cache screen that embeds
-        // this form already titles the section (admin.cache.lookup_title).
+        // First column header of the settings table.
         return gp247_language_render('admin.cache.field');
     }
 

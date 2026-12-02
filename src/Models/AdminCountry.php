@@ -2,7 +2,6 @@
 namespace GP247\Core\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Cache;
 
 class AdminCountry extends Model
 {
@@ -23,10 +22,9 @@ class AdminCountry extends Model
     }
 
     /**
-     * Country names keyed by code, cached when the admin turned on the country cache.
+     * Country names keyed by code, cached when the cache store keeps data in memory.
      *
-     * WHY Cache::remember: a has() then get() pair returns null when the key expires between
-     * the two calls, and costs one more query on the `database` cache driver.
+     * The cache decision and the one-step read live in gp247_cache_lookup().
      *
      * @return array<string, string>
      *
@@ -42,10 +40,7 @@ class AdminCountry extends Model
             }
             return self::$getCodeAll;
         };
-        if (gp247_config_global('cache_status') && gp247_config_global('cache_country')) {
-            return Cache::remember('cache_country', (int) (gp247_config_global('cache_time') ?: 600), $build);
-        }
-        return $build();
+        return gp247_cache_lookup('cache_country', $build);
     }
 
     /**

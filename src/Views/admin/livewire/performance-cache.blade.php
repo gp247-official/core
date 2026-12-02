@@ -1,7 +1,8 @@
 {{--
     "Performance & cache" screen (ADR admin-shell_performance-cache-screen): cache store status,
-    cache buttons from CacheActionRegistry, when to move to Redis, and the lookup-list cache
-    settings (CacheConfigForm, embedded). Only classes already used in the built admin.css.
+    cache buttons from CacheActionRegistry and when to move to Redis. The lookup lists follow the
+    cache driver (gp247_cache_lookup), so there are no cache settings here. Only classes already
+    used in the built admin.css.
 
     @aidlc-unit admin-shell
     @aidlc-story US-AUI-performance-cache-screen, US-AUI-cache-config-hardening
@@ -10,7 +11,6 @@
     Variables:
       - $status       (array{driver: string, alert: ?AdminAlert, config_cached: bool, routes_cached: bool})
       - $actions      (array<string, array{label, hint, class, sort}>)
-      - $lookupEffect (string) one line: what the lookup-list cache gains on this driver
       - $docUrl       (string) help page of the cache system
 --}}
 @php
@@ -111,16 +111,5 @@
                 <i class="fas fa-book"></i> {{ gp247_language_render('admin.cache.guide_link') }}
             </a>
         </p>
-    </x-gp247::card>
-
-    {{-- Lookup-list cache settings --}}
-    <x-gp247::card data-testid="admin-shell-cache-lookup">
-        <x-slot:header>
-            <h3 class="text-base font-semibold text-gray-800 dark:text-gray-100">
-                <i class="fas fa-list mr-1.5 text-gray-400"></i>{{ gp247_language_render('admin.cache.lookup_title') }}
-            </h3>
-        </x-slot:header>
-        <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">{{ $lookupEffect }}</p>
-        @livewire(\GP247\Core\AdminShell\Http\Livewire\CacheConfigForm::class, key('cache-config-form'))
     </x-gp247::card>
 </div>
