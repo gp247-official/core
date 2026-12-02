@@ -88,7 +88,10 @@
                                 wire:click="runAction('{{ $key }}')"
                                 wire:confirm="{{ gp247_language_render('admin.cache.action_confirm') }}"
                                 wire:loading.attr="disabled"
+                                wire:target="runAction('{{ $key }}')"
                                 data-testid="admin-shell-cache-action-{{ $key }}">
+                                {{-- WHY: the target keeps the other buttons usable and shows which action is running. --}}
+                                <i class="fas fa-circle-notch fa-spin text-xs" wire:loading wire:target="runAction('{{ $key }}')"></i>
                                 {{ gp247_language_render('admin.cache.action_run') }}
                             </x-gp247::button>
                         </td>

@@ -237,6 +237,30 @@ class PerformanceCacheScreenTest extends TestCase
         $this->assertDenied(fn () => Livewire::test(PerformanceCacheScreen::class));
     }
 
+    public function test_only_the_pressed_button_waits_and_shows_that_it_is_running(): void
+    {
+        $this->asUser(slugs: ['admin_config']);
+        config(['gp247-config.admin.cache_actions.zz_extra' => ['label' => 'zz.extra', 'class' => ZzRecordingCacheAction::class, 'sort' => 50]]);
+
+        $html = Livewire::test(PerformanceCacheScreen::class)->html();
+
+        foreach (['gp247_data', 'rebuild', 'zz_extra'] as $key) {
+            $this->assertSame(1, preg_match(
+                '/<button\b[^>]*data-testid="admin-shell-cache-action-' . $key . '"[^>]*>(.*?)<\/button>/s',
+                $html,
+                $button
+            ), 'button ' . $key);
+            $target = 'wire:target="runAction(\'' . $key . '\')"';
+            // WHY: without a target, Livewire disables every button while any one of them runs.
+            $this->assertStringContainsString($target, $button[0], 'button ' . $key . ' waits only for its own action');
+            $this->assertMatchesRegularExpression(
+                '/<i\b[^>]*fa-spin[^>]*wire:loading[^>]*' . preg_quote($target, '/') . '|<i\b[^>]*wire:loading[^>]*' . preg_quote($target, '/') . '[^>]*fa-spin/s',
+                $button[1],
+                'button ' . $key . ' shows that it is running'
+            );
+        }
+    }
+
     public function test_the_screen_has_no_lookup_list_cache_settings(): void
     {
         $this->asUser(slugs: ['admin_config']);
