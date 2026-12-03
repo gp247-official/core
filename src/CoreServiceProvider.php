@@ -47,6 +47,7 @@ use GP247\Core\Middleware\PermissionMiddleware;
 use GP247\Core\Middleware\AdminStoreId;
 use GP247\Core\Models\PersonalAccessToken;
 use GP247\Core\Models\AdminStore;
+use GP247\Core\Support\Report\BootFailure;
 use GP247\Core\AdminShell\Application\AuthorizeAdminAction;
 use GP247\Core\AdminShell\Application\PermissionResolver;
 use GP247\Core\AdminShell\Domain\AdminActionAuthorizer;
@@ -360,9 +361,7 @@ class CoreServiceProvider extends ServiceProvider
                 }
             } catch (\Throwable $e) {
                 $msg = '#GP247::core_helper_load:: '.$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile();
-                gp247_report($msg);
-                echo $msg;
-                exit;
+                $this->haltBoot($msg);
             }
 
             // WHY: force debug off on production regardless of the deployer's
@@ -385,9 +384,7 @@ class CoreServiceProvider extends ServiceProvider
                 DB::connection(GP247_DB_CONNECTION)->getPdo();
             } catch (\Throwable $e) {
                 $msg = '#GP247::Pdo_load:: '.$e->getMessage().' - Line: '.$e->getLine().' - File: '.$e->getFile();
-                gp247_report($msg);
-                echo $msg;
-                exit;
+                $this->haltBoot($msg);
             }
 
             // A queue worker keeps running between jobs: before each job, forget the memo and apply
@@ -536,6 +533,25 @@ class CoreServiceProvider extends ServiceProvider
             $this->eventRegister();
 
         }
+    }
+
+    /**
+     * Stop booting when core cannot run (helpers not loaded, database unreachable). The
+     * message is reported in full; a web visitor gets a plain 503 page without the driver
+     * error or file paths, unless a non-production site runs with APP_DEBUG on.
+     *
+     * @param string $message Full internal message for the report.
+     * @return never
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-report-channels-env
+     */
+    protected function haltBoot(string $message): never
+    {
+        // WHY the environment and not gp247_is_production(): the helpers may be the part
+        // that failed to load.
+        $showDetail = (bool) config('app.debug') && !$this->app->environment('production');
+        BootFailure::halt($message, $this->app->runningInConsole(), $showDetail);
     }
 
     /**
