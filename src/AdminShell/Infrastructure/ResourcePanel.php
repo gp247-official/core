@@ -2,6 +2,7 @@
 
 namespace GP247\Core\AdminShell\Infrastructure;
 
+use GP247\Core\AdminShell\Domain\ProtectedRecordException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
@@ -152,8 +153,25 @@ abstract class ResourcePanel extends GP247AdminComponent
      *
      * @param int|string $id
      * @return void
+     * @throws ProtectedRecordException When the record is protected; delete() reports the reason.
      */
     abstract protected function deleteModel($id): void;
+
+    /**
+     * Whether a record may be opened in the edit form (mount by /edit/{id} or ?edit=).
+     * Screens with protected records refuse them here, matching their editRow() guard,
+     * so a link cannot open what the list does not let you edit.
+     *
+     * @param int|string $id
+     * @return bool True to open the record; false to stay in add mode.
+     *
+     * @aidlc-unit rbac
+     * @aidlc-story US-RBAC-management-administrator-only
+     */
+    protected function canEditRecord($id): bool
+    {
+        return true;
+    }
 
     /**
      * @return string The per-resource two-panel view name.
@@ -416,7 +434,7 @@ abstract class ResourcePanel extends GP247AdminComponent
         }
 
         if ($id !== null && $id !== '') {
-            $model = $this->baseQuery()->find($id);
+            $model = $this->canEditRecord($id) ? $this->baseQuery()->find($id) : null;
             if ($model !== null) {
                 $this->editingId = (string) $model->id;
                 $this->form = $this->fillForm($model);
@@ -765,7 +783,16 @@ abstract class ResourcePanel extends GP247AdminComponent
     public function delete($id): void
     {
         $this->authorizeAction('delete');
-        $this->deleteModel($id);
+
+        try {
+            $this->deleteModel($id);
+        } catch (ProtectedRecordException $e) {
+            // WHY: a protected record is never deleted; say why instead of the old silent
+            // no-op that still reported "deleted" (US-RBAC-003).
+            $this->notify('error', gp247_language_render($e->reasonKey()));
+
+            return;
+        }
 
         // Deleting the row currently open in the edit form.
         if ((string) $id === (string) $this->editingId) {

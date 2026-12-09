@@ -2,24 +2,28 @@
 
 namespace GP247\Core\AdminShell\Http\Livewire;
 
+use GP247\Core\AdminShell\Domain\AuthorizationException;
+use GP247\Core\AdminShell\Domain\ProtectedRecordException;
 use GP247\Core\AdminShell\Infrastructure\HasValidationLabels;
 use GP247\Core\AdminShell\Infrastructure\ResourcePanel;
+use GP247\Core\AdminShell\Infrastructure\UniqueIgnoringCase;
 use GP247\Core\Controllers\PasswordValidationTrait;
 use GP247\Core\Models\AdminPermission;
 use GP247\Core\Models\AdminRole;
 use GP247\Core\Models\AdminUser;
 use Illuminate\Contracts\View\View;
-use Illuminate\Validation\Rule;
 
 /**
  * Two-panel user manager (ADR-005): add/edit form left + live list right.
  * Extends ResourcePanel; avatar (LFM), status, role and direct-permission
  * assignment are included inline. The current user and GP247_GUARD_ADMIN are
- * protected.
- * Gated by `admin_user`.
+ * protected: they cannot be opened, saved or deleted here (your own account is edited
+ * in the account settings). Gated by `admin_user`; saving and deleting are for
+ * administrators only. The username is fixed once the account exists; username and
+ * email are unique whatever the letter case and are stored as typed.
  *
  * @aidlc-unit admin-shell-rbac
- * @aidlc-story US-RBAC-003
+ * @aidlc-story US-RBAC-003, US-RBAC-management-administrator-only
  * @aidlc-adr ADR-001, ADR-005, ADR-007
  */
 class UserManager extends ResourcePanel
@@ -150,17 +154,25 @@ class UserManager extends ResourcePanel
      */
     protected function rules(): array
     {
-        $table = (new AdminUser())->getTable();
+        $model = new AdminUser();
+        $table = $model->getTable();
+        $connection = $model->getConnectionName();
 
-        return [
-            'form.name'     => ['required', 'string', 'max:100'],
-            'form.username' => ['required', 'string', 'min:3', 'max:100', 'regex:/^([0-9A-Za-z@._]+)$/', Rule::unique($table, 'username')->ignore($this->editingId, 'id')],
-            'form.email'    => ['required', 'string', 'email', 'max:255', Rule::unique($table, 'email')->ignore($this->editingId, 'id')],
+        $rules = [
+            'form.name'     => ['nullable', 'string', 'max:100'],
+            'form.email'    => ['required', 'string', 'email', 'max:150', new UniqueIgnoringCase($table, 'email', $this->editingId, $connection)],
             'form.avatar'   => ['nullable', 'string', 'max:255'],
             'form.password'    => $this->editingId === null ? $this->rulePassword() : $this->rulePasswordNullable(),
             'form.roles'       => ['array'],
             'form.permissions' => ['array'],
         ];
+
+        // WHY: the username is fixed once the account exists, so it is only checked on create.
+        if ($this->editingId === null) {
+            $rules['form.username'] = ['required', 'string', 'min:3', 'max:100', 'regex:/^([0-9A-Za-z@._]+)$/', new UniqueIgnoringCase($table, 'username', null, $connection)];
+        }
+
+        return $rules;
     }
 
     /**
@@ -200,7 +212,7 @@ class UserManager extends ResourcePanel
      */
     public function editRow($id): void
     {
-        if (in_array((string) $id, $this->protectedIds(), true)) {
+        if (!$this->canEditRecord($id)) {
             return;
         }
 
@@ -231,27 +243,40 @@ class UserManager extends ResourcePanel
     /**
      * @param array<string, mixed> $data
      * @return void
+     * @throws AuthorizationException When the edited account is protected.
      */
     protected function persist(array $data): void
     {
+        if ($this->editingId !== null && !$this->canEditRecord($this->editingId)) {
+            // WHY: mount() and editRow() already refuse protected accounts; this is the
+            // last line in case another path ever sets the edited id.
+            throw AuthorizationException::fromReason('protected_record');
+        }
+
+        $existing = $this->editingId !== null ? AdminUser::findOrFail($this->editingId) : null;
+        $username = $existing !== null ? (string) $existing->username : (string) $data['username'];
+        $name = trim((string) ($data['name'] ?? ''));
+
         $attributes = [
-            'name'     => $data['name'],
-            'username' => strtolower($data['username']),
-            'email'    => strtolower($data['email']),
+            'name'     => $name !== '' ? $name : $username,
+            'email'    => (string) $data['email'],
             'avatar'   => $data['avatar'] ?? '',
             'status'   => empty($data['status']) ? 0 : 1,
         ];
+        if ($existing === null) {
+            $attributes['username'] = $username;
+        }
 
         if ($this->rawPassword !== '') {
             $attributes['password'] = gp247_password_hash($this->rawPassword);
         }
 
-        if ($this->editingId === null) {
+        if ($existing === null) {
             $user = AdminUser::createUser($attributes);
             // ResourcePanel create contract: expose the new id so save() edits it in place.
             $this->editingId = (string) $user->id;
         } else {
-            $user = AdminUser::findOrFail($this->editingId);
+            $user = $existing;
             $user->update($attributes);
         }
 
@@ -262,14 +287,16 @@ class UserManager extends ResourcePanel
         $roles       = array_map('intval', $data['roles'] ?? []);
         $permissions = array_map('intval', $data['permissions'] ?? []);
 
-        // Brownfield rule: administrator (1) or view.all (2) roles grant everything,
-        // so any directly-assigned permission is redundant and is cleared.
-        if (in_array(1, $roles, true)) {
-            $roles       = [1];
-            $permissions = [];
-        } elseif (in_array(2, $roles, true)) {
-            $roles       = [2];
-            $permissions = [];
+        // Brownfield rule: administrator or view.all grants everything, so any other role or
+        // directly-assigned permission is redundant and is cleared. WHY by slug: built-in roles
+        // are identified by slug (AdminRole::BUILT_IN_SLUGS); their ids differ on some sites.
+        $builtIn = AdminRole::whereIn('slug', AdminRole::BUILT_IN_SLUGS)->pluck('id', 'slug')->map(fn ($id) => (int) $id);
+        foreach (AdminRole::BUILT_IN_SLUGS as $slug) {
+            if ($builtIn->has($slug) && in_array($builtIn[$slug], $roles, true)) {
+                $roles       = [$builtIn[$slug]];
+                $permissions = [];
+                break;
+            }
         }
 
         $user->roles()->sync($roles);
@@ -282,14 +309,46 @@ class UserManager extends ResourcePanel
      */
     protected function deleteModel($id): void
     {
-        if (in_array((string) $id, $this->protectedIds(), true)) {
+        $model = AdminUser::find($id);
+        if ($model === null) {
             return;
         }
-
-        $model = AdminUser::find($id);
-        if ($model !== null) {
-            $model->delete();
+        if (!$this->canEditRecord($model->id)) {
+            throw ProtectedRecordException::because((string) $model->id === (string) admin()->user()?->id
+                ? 'admin.rbac.cannot_delete_self'
+                : 'admin.rbac.root_account_protected');
         }
+
+        $model->delete();
+    }
+
+    /**
+     * Roles, permissions and admin accounts grant power: only an administrator writes here.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-RBAC-management-administrator-only
+     */
+    protected function writesRequireAdministrator(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Protected accounts (root, yourself) are never opened in the form, by row or by link.
+     *
+     * @param int|string $id
+     * @return bool
+     *
+     * @aidlc-story US-RBAC-management-administrator-only
+     */
+    protected function canEditRecord($id): bool
+    {
+        // WHY the stored id: the id column compares case-insensitively (and ignores trailing
+        // spaces) on MySQL, so "au-aaaaa" finds the root account; check the id the row really has.
+        $stored = AdminUser::find($id)?->id ?? $id;
+
+        return !in_array((string) $stored, $this->protectedIds(), true);
     }
 
     /**

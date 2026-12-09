@@ -1006,7 +1006,11 @@ class CoreServiceProvider extends ServiceProvider
                 if ($request->hasHeader('X-Livewire')) {
                     return response()->json([
                         'gp247_admin_denied' => true,
-                        'message' => gp247_language_render('admin.action_denied'),
+                        // WHY: staff who could write these screens before must learn why they no
+                        // longer can (US-RBAC-management-administrator-only).
+                        'message' => gp247_language_render($e->getMessage() === 'administrator_only'
+                            ? 'admin.rbac.administrator_only'
+                            : 'admin.action_denied'),
                     ], 403);
                 }
 

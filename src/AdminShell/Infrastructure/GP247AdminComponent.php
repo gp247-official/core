@@ -70,6 +70,22 @@ abstract class GP247AdminComponent extends Component
     }
 
     /**
+     * Whether saving and deleting on this screen is reserved for administrators. Screens
+     * that grant power (roles, permissions, admin accounts) turn this on: write access to
+     * such a screen would otherwise let staff grant themselves more. Reading is unchanged.
+     *
+     * @return bool True when only an administrator may run a mutating action here.
+     *
+     * @aidlc-unit rbac
+     * @aidlc-story US-RBAC-management-administrator-only
+     * @aidlc-adr admin-shell-rbac_rbac-management-administrator-only
+     */
+    protected function writesRequireAdministrator(): bool
+    {
+        return false;
+    }
+
+    /**
      * Surface a post-redirect "success" flash as a top-right toast, so redirect
      * screens get the same popup feedback without an inline, layout-shifting box.
      *

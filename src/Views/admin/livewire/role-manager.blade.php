@@ -7,7 +7,7 @@
     @aidlc-story US-RBAC-003
     @aidlc-adr ADR-005, ADR-007
 
-    Variables: $rows (paginator), $guardedIds (int[]), $permOptions, $userOptions, $editingId, $form.
+    Variables: $rows (paginator), $guardedIds (int[] — built-in roles: editable, not deletable), $slugLocked (bool), $permOptions, $userOptions, $editingId, $form.
 --}}
 <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
 
@@ -21,8 +21,8 @@
                 wire:model="form.name" :error="$errors->first('form.name')" required />
 
             <x-gp247::input :label="gp247_language_render('admin.role.slug')" name="slug"
-                wire:model="form.slug" :help="gp247_language_render('admin.role.slug_help')"
-                :error="$errors->first('form.slug')" required />
+                wire:model="form.slug" :help="gp247_language_render($slugLocked ? 'admin.rbac.built_in_slug_locked' : 'admin.role.slug_help')"
+                :readonly="$slugLocked" :error="$errors->first('form.slug')" required />
 
             <x-gp247::searchable-select
                 model="form.permissions"
@@ -87,10 +87,10 @@
                     </td>
                     <td class="px-4 py-3">
                         <div class="flex items-center justify-end gap-1">
+                            <x-gp247::button size="sm" variant="ghost" wire:click="editRow('{{ $row->id }}')" data-testid="admin-role-list-edit">
+                                <i class="fas fa-edit"></i>
+                            </x-gp247::button>
                             @unless ($guarded)
-                                <x-gp247::button size="sm" variant="ghost" wire:click="editRow('{{ $row->id }}')" data-testid="admin-role-list-edit">
-                                    <i class="fas fa-edit"></i>
-                                </x-gp247::button>
                                 <x-gp247::button size="sm" variant="ghost"
                                     wire:click="delete('{{ $row->id }}')"
                                     wire:confirm="{{ gp247_language_render('admin.role.confirm_delete') }}">

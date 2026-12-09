@@ -57,14 +57,22 @@ trait AuthorizesAdminActions
 
         // WHY: resolve the current admin user through the container (bound in
         // AdminShellServiceProvider) so tests can inject a fake without the DB.
-        $decision = $useCase->authorize(
-            app(AdminUserContract::class),
-            $this->authScreenUri(),
-            $method,
-        );
+        $user = app(AdminUserContract::class);
+        $decision = $useCase->authorize($user, $this->authScreenUri(), $method);
 
         if (!$decision->isAllowed()) {
             throw AuthorizationException::fromReason($decision->reason());
+        }
+
+        // WHY: on screens that grant power, write access to the screen is not enough —
+        // staff could add a wildcard to their own role. Only an administrator may write
+        // there (US-RBAC-management-administrator-only); reading stays as granted above.
+        if (method_exists($this, 'writesRequireAdministrator')
+            && $this->writesRequireAdministrator()
+            && $useCase->isMutating($method)
+            && !$user->isAdministrator()
+        ) {
+            throw AuthorizationException::fromReason('administrator_only');
         }
     }
 

@@ -112,6 +112,26 @@ class AdminUser extends Authenticatable
     }
 
     /**
+     * Forget the permission answers memoised for the signed-in account. They live in static
+     * properties for one PHP process; a process that serves several requests (a long-running
+     * worker, a test run) would otherwise answer with the previous request's account and
+     * permissions. Called at the start of every admin request.
+     *
+     * @return void
+     *
+     * @aidlc-unit rbac
+     * @aidlc-story US-RBAC-001
+     */
+    public static function flushRequestCache(): void
+    {
+        self::$allPermissions = null;
+        self::$allViewPermissions = null;
+        self::$canChangeConfig = null;
+        self::$listStoreId = null;
+        self::$listStore = null;
+    }
+
+    /**
      * Get all permissions of user.
      *
      * @return mixed

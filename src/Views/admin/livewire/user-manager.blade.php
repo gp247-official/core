@@ -18,11 +18,11 @@
         </x-slot:actions>
         <form wire:submit="save" class="space-y-4">
             <x-gp247::input :label="gp247_language_render('admin.user.name')" name="name"
-                wire:model="form.name" :error="$errors->first('form.name')" required />
+                wire:model="form.name" :error="$errors->first('form.name')" />
 
             <x-gp247::input :label="gp247_language_render('admin.user.username')" name="username"
-                wire:model="form.username" :help="gp247_language_render('admin.user.username_help')"
-                :error="$errors->first('form.username')" required />
+                wire:model="form.username" :help="gp247_language_render($editingId ? 'admin.rbac.username_fixed' : 'admin.user.username_help')"
+                :readonly="(bool) $editingId" :error="$errors->first('form.username')" required />
 
             <x-gp247::input :label="gp247_language_render('admin.user.email')" name="email" type="email"
                 wire:model="form.email" :error="$errors->first('form.email')" required />

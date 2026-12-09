@@ -13,7 +13,7 @@ use GP247\Core\Tests\TestCase;
  * only). Verifies an authenticated admin sees the ported form.
  *
  * @aidlc-unit admin-shell
- * @aidlc-story US-AUI-008
+ * @aidlc-story US-AUI-008, US-RBAC-003
  * @aidlc-adr ADR-002
  */
 class AccountSettingScreenTest extends TestCase
@@ -38,6 +38,28 @@ class AccountSettingScreenTest extends TestCase
         $this->actingAs($user, 'admin');
 
         return $user;
+    }
+
+    public function test_an_email_already_used_in_another_letter_case_is_refused(): void
+    {
+        $user = $this->loginAdmin();
+        $user->roles()->sync([\GP247\Core\Models\AdminRole::firstOrCreate(['slug' => 'administrator'], ['name' => 'ZZ administrator'])->id]);
+        AdminUser::create([
+            'username' => 'zz_mail_owner',
+            'password' => bcrypt('secret'),
+            'name' => 'Mail owner',
+            'email' => 'zz.owner@example.com',
+            'status' => 1,
+        ]);
+
+        $this->post(route('admin.post_setting'), [
+            'name' => 'Setting User',
+            'avatar' => '',
+            'email' => 'ZZ.Owner@Example.com',
+            'password' => '',
+        ])->assertSessionHasErrors('email');
+
+        $this->assertSame('setting@test.local', $user->fresh()->email);
     }
 
     public function test_authenticated_admin_sees_ported_setting_form(): void

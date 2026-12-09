@@ -43,7 +43,7 @@ class PermissionManagerTest extends TestCase
      */
     private function pickerUris(): array
     {
-        $this->asUser(slugs: ['admin_permission']);
+        $this->asUser(administrator: true);
         $instance = Livewire::test(PermissionManager::class)->instance();
 
         return collect($instance->getRouteGroupsProperty())
@@ -84,7 +84,7 @@ class PermissionManagerTest extends TestCase
 
     public function test_editing_uploads_permission_keeps_uri_on_save(): void
     {
-        $this->asUser(slugs: ['admin_permission']);
+        $this->asUser(administrator: true);
         $uri  = 'ANY::' . $this->prefix() . '/uploads/*';
         $perm = AdminPermission::create(['name' => 'ZZ Uploads', 'slug' => 'zz_uploads', 'http_uri' => $uri]);
 
@@ -100,7 +100,7 @@ class PermissionManagerTest extends TestCase
 
     public function test_creates_permission_with_joined_http_uri(): void
     {
-        $this->asUser(slugs: ['admin_permission']);
+        $this->asUser(administrator: true);
 
         Livewire::test(PermissionManager::class)
             ->set('form.name', 'Test Perm')
@@ -120,7 +120,7 @@ class PermissionManagerTest extends TestCase
 
     public function test_validates_required_and_slug_format(): void
     {
-        $this->asUser(slugs: ['admin_permission']);
+        $this->asUser(administrator: true);
 
         Livewire::test(PermissionManager::class)
             ->set('form.name', '')
@@ -131,7 +131,7 @@ class PermissionManagerTest extends TestCase
 
     public function test_rejects_duplicate_slug(): void
     {
-        $this->asUser(slugs: ['admin_permission']);
+        $this->asUser(administrator: true);
         AdminPermission::create(['name' => 'Existing', 'slug' => 'dup_slug', 'http_uri' => '']);
 
         Livewire::test(PermissionManager::class)
@@ -139,6 +139,76 @@ class PermissionManagerTest extends TestCase
             ->set('form.slug', 'dup_slug')
             ->call('save')
             ->assertHasErrors('form.slug');
+    }
+
+    public function test_slug_is_saved_in_lower_case_and_takes_one_to_fifty_characters(): void
+    {
+        $this->asUser(administrator: true);
+
+        Livewire::test(PermissionManager::class)
+            ->set('form.name', 'ZZ Upper perm')
+            ->set('form.slug', 'ZZ.Upper-Perm_1')
+            ->call('save')
+            ->assertHasNoErrors();
+        $this->assertSame('zz.upper-perm_1', AdminPermission::where('name', 'ZZ Upper perm')->value('slug'));
+
+        Livewire::test(PermissionManager::class)
+            ->set('form.name', 'ZZ One char perm')
+            ->set('form.slug', 'q')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        Livewire::test(PermissionManager::class)
+            ->set('form.name', 'ZZ Too long perm')
+            ->set('form.slug', str_repeat('a', 51))
+            ->call('save')
+            ->assertHasErrors('form.slug');
+    }
+
+    public function test_an_unchanged_legacy_slug_with_capitals_is_kept_when_the_name_changes(): void
+    {
+        $this->asUser(administrator: true);
+        $perm = AdminPermission::create(['name' => 'ZZ Legacy perm', 'slug' => 'ZZ_Legacy_Perm', 'http_uri' => '']);
+
+        Livewire::test(PermissionManager::class, ['id' => $perm->id])
+            ->set('form.name', 'ZZ Legacy perm renamed')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame('ZZ_Legacy_Perm', $perm->fresh()->slug);
+    }
+
+    public function test_a_lower_case_duplicate_of_an_existing_slug_is_rejected(): void
+    {
+        $this->asUser(administrator: true);
+        AdminPermission::create(['name' => 'Existing lower', 'slug' => 'zz_dup_case', 'http_uri' => '']);
+
+        Livewire::test(PermissionManager::class)
+            ->set('form.name', 'Another case')
+            ->set('form.slug', 'ZZ_DUP_CASE')
+            ->call('save')
+            ->assertHasErrors('form.slug');
+    }
+
+    public function test_route_picker_offers_a_saved_custom_http_uri_and_keeps_it_on_save(): void
+    {
+        $this->asUser(administrator: true);
+        $custom = 'GET::' . $this->prefix() . '/zz_removed_plugin/report';
+        $known  = 'ANY::' . $this->prefix() . '/uploads/*';
+        $perm = AdminPermission::create(['name' => 'ZZ Custom', 'slug' => 'zz_custom', 'http_uri' => $custom . ',' . $known]);
+
+        $component = Livewire::test(PermissionManager::class, ['id' => $perm->id]);
+
+        $option = collect($component->instance()->getRouteOptionsProperty())->firstWhere('id', $custom);
+        $this->assertNotNull($option, 'a saved http_uri outside the route list must stay selectable');
+        $this->assertStringContainsString($custom, $option['label']);
+
+        // The picker re-sends every selected id it knows when another chip changes.
+        $component->set('form.http_uri', [$custom])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame($custom, $perm->fresh()->http_uri);
     }
 
     public function test_save_denied_for_view_all(): void
@@ -165,7 +235,7 @@ class PermissionManagerTest extends TestCase
 
     public function test_single_delete_removes_permission(): void
     {
-        $this->asUser(slugs: ['admin_permission']);
+        $this->asUser(administrator: true);
         $perm = AdminPermission::create(['name' => 'ZZ Del', 'slug' => 'zz_del', 'http_uri' => 'GET::' . $this->prefix() . '/x']);
 
         Livewire::test(PermissionManager::class)->call('delete', $perm->id);

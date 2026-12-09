@@ -33,7 +33,7 @@ class UserManagerTest extends TestCase
      */
     public function test_creates_user_with_hashed_password_and_roles(): void
     {
-        $this->asUser(slugs: ['admin_user']);
+        $this->asUser(administrator: true);
         $role = AdminRole::create(['name' => 'ZZ Role U', 'slug' => 'zz_role_u']);
 
         Livewire::test(UserManager::class)
@@ -54,7 +54,7 @@ class UserManagerTest extends TestCase
 
     public function test_validates_required_and_username_format(): void
     {
-        $this->asUser(slugs: ['admin_user']);
+        $this->asUser(administrator: true);
 
         Livewire::test(UserManager::class)
             ->set('form.name', '')
@@ -62,7 +62,106 @@ class UserManagerTest extends TestCase
             ->set('form.email', 'not-an-email')
             ->set('form.password', '')
             ->call('save')
-            ->assertHasErrors(['form.name', 'form.username', 'form.email', 'form.password']);
+            ->assertHasErrors(['form.username', 'form.email', 'form.password'])
+            ->assertHasNoErrors('form.name');
+    }
+
+    public function test_choosing_administrator_keeps_only_that_role_and_clears_direct_permissions(): void
+    {
+        $this->asUser(administrator: true);
+        $administrator = AdminRole::firstOrCreate(['slug' => 'administrator'], ['name' => 'ZZ administrator']);
+        $editors = AdminRole::create(['name' => 'ZZ Editors U', 'slug' => 'zz_editors_u']);
+        $perm = \GP247\Core\Models\AdminPermission::create(['name' => 'ZZ Direct', 'slug' => 'zz_direct', 'http_uri' => '']);
+
+        Livewire::test(UserManager::class)
+            ->set('form.username', 'zzpromoted')
+            ->set('form.email', 'zzpromoted@example.com')
+            ->set('form.password', self::PASSWORD)
+            ->set('form.roles', [(string) $editors->id, (string) $administrator->id])
+            ->set('form.permissions', [(string) $perm->id])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $user = AdminUser::where('username', 'zzpromoted')->first();
+        $this->assertSame([(int) $administrator->id], $user->roles->pluck('id')->map(fn ($i) => (int) $i)->all());
+        $this->assertCount(0, $user->permissions);
+    }
+
+    public function test_an_empty_name_takes_the_username(): void
+    {
+        $this->asUser(administrator: true);
+
+        $this->createAccount('ZzNoName', 'zznoname@example.com', name: '');
+
+        $this->assertSame('ZzNoName', AdminUser::where('username', 'ZzNoName')->value('name'));
+    }
+
+    public function test_username_and_email_are_stored_as_typed(): void
+    {
+        $this->asUser(administrator: true);
+
+        $this->createAccount('ZzMixedCase', 'ZzMixed.Case@Example.com');
+
+        $user = AdminUser::where('email', 'ZzMixed.Case@Example.com')->first();
+        $this->assertNotNull($user);
+        $this->assertSame('ZzMixedCase', $user->username);
+        $this->assertSame('ZzMixed.Case@Example.com', $user->email);
+    }
+
+    public function test_username_and_email_duplicates_are_found_regardless_of_letter_case(): void
+    {
+        $this->asUser(administrator: true);
+        $this->createAccount('ZzTaken', 'zztaken@example.com');
+
+        Livewire::test(UserManager::class)
+            ->set('form.username', 'zztaken')
+            ->set('form.email', 'ZZTAKEN@EXAMPLE.COM')
+            ->set('form.password', self::PASSWORD)
+            ->call('save')
+            ->assertHasErrors(['form.username', 'form.email']);
+    }
+
+    public function test_username_cannot_change_after_the_account_is_created(): void
+    {
+        $this->asUser(administrator: true);
+        $this->createAccount('zzfixed', 'zzfixed@example.com');
+        $user = AdminUser::where('username', 'zzfixed')->first();
+
+        Livewire::test(UserManager::class, ['id' => $user->id])
+            ->set('form.username', 'zzrenamed')
+            ->set('form.name', 'ZZ Fixed renamed')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $fresh = $user->fresh();
+        $this->assertSame('zzfixed', $fresh->username);
+        $this->assertSame('ZZ Fixed renamed', $fresh->name);
+    }
+
+    public function test_an_email_longer_than_the_column_is_rejected(): void
+    {
+        $this->asUser(administrator: true);
+
+        Livewire::test(UserManager::class)
+            ->set('form.username', 'zzlongmail')
+            ->set('form.email', str_repeat('a', 140) . '@example.com')
+            ->set('form.password', self::PASSWORD)
+            ->call('save')
+            ->assertHasErrors('form.email');
+    }
+
+    /**
+     * Create an account through the screen and assert it saved.
+     */
+    private function createAccount(string $username, string $email, string $name = 'ZZ Account'): void
+    {
+        Livewire::test(UserManager::class)
+            ->set('form.name', $name)
+            ->set('form.username', $username)
+            ->set('form.email', $email)
+            ->set('form.password', self::PASSWORD)
+            ->call('save')
+            ->assertHasNoErrors();
     }
 
     public function test_save_denied_for_view_all(): void

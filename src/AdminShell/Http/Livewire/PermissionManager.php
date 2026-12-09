@@ -4,19 +4,20 @@ namespace GP247\Core\AdminShell\Http\Livewire;
 
 use GP247\Core\AdminShell\Infrastructure\HasValidationLabels;
 use GP247\Core\AdminShell\Infrastructure\ResourcePanel;
+use GP247\Core\AdminShell\Infrastructure\UniqueIgnoringCase;
 use GP247\Core\Models\AdminPermission;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 /**
  * Two-panel permission manager (ADR-005): add/edit form left + live list right.
  * Extends ResourcePanel so list/search/sort/delete are shared. The URI picker
- * (route groups + filter) is included inline. Gated by `admin_permission`.
+ * (route groups + filter) is included inline. Gated by `admin_permission`; saving
+ * and deleting are for administrators only.
  *
  * @aidlc-unit admin-shell-rbac
- * @aidlc-story US-RBAC-003
+ * @aidlc-story US-RBAC-003, US-RBAC-management-administrator-only
  * @aidlc-adr ADR-001, ADR-005, ADR-007, ADR-admin-shell-rbac-permission-route-picker-scoping
  */
 class PermissionManager extends ResourcePanel
@@ -115,7 +116,8 @@ class PermissionManager extends ResourcePanel
         return [
             'name'     => (string) $model->name,
             'slug'     => (string) $model->slug,
-            'http_uri' => $model->http_uri ? explode(',', $model->http_uri) : [],
+            // WHY trim: an entry saved as "GET::a, ANY::b" must match its picker option exactly.
+            'http_uri' => array_values(array_filter(array_map('trim', explode(',', (string) $model->http_uri)), fn ($e) => $e !== '')),
         ];
     }
 
@@ -124,11 +126,13 @@ class PermissionManager extends ResourcePanel
      */
     protected function rules(): array
     {
-        $table = (new AdminPermission())->getTable();
+        $model = new AdminPermission();
+        $table = $model->getTable();
+        $connection = $model->getConnectionName();
 
         return [
-            'form.name'      => ['required', 'string', 'max:50', Rule::unique($table, 'name')->ignore($this->editingId)],
-            'form.slug'      => ['required', 'string', 'min:3', 'max:50', 'regex:/^([0-9A-Za-z._\-]+)$/', Rule::unique($table, 'slug')->ignore($this->editingId)],
+            'form.name'      => ['required', 'string', 'max:50', new UniqueIgnoringCase($table, 'name', $this->editingId, $connection)],
+            'form.slug'      => $this->slugRules($table, $connection),
             'form.http_uri'  => ['array'],
             'form.http_uri.*'=> ['string'],
         ];
@@ -140,7 +144,7 @@ class PermissionManager extends ResourcePanel
     protected function messages(): array
     {
         return array_merge($this->localizedRuleMessages(), [
-            'form.slug.regex' => 'The slug may only contain letters, numbers, dot, dash and underscore.',
+            'form.slug.regex' => 'The slug may only contain lower-case letters, numbers, dot, dash and underscore.',
         ]);
     }
 
@@ -156,6 +160,63 @@ class PermissionManager extends ResourcePanel
             'form.slug' => 'admin.permission.slug',
             'form.http_uri' => 'admin.permission.allowed_routes',
         ];
+    }
+
+    /**
+     * Roles, permissions and admin accounts grant power: only an administrator writes here.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-RBAC-management-administrator-only
+     */
+    protected function writesRequireAdministrator(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Store the slug in lower case.
+     *
+     * @return void
+     *
+     * @aidlc-story US-RBAC-003
+     */
+    public function save(): void
+    {
+        $slug = trim((string) ($this->form['slug'] ?? ''));
+        // WHY keep an unchanged slug as stored: a plugin may have created it with capitals and
+        // check it by exact slug; only a new or changed slug follows the lower-case rule.
+        $this->form['slug'] = $slug === (string) $this->storedPermission()?->slug ? $slug : mb_strtolower($slug);
+
+        parent::save();
+    }
+
+    /**
+     * @return AdminPermission|null The permission being edited, as stored.
+     */
+    private function storedPermission(): ?AdminPermission
+    {
+        return $this->editingId !== null ? AdminPermission::find($this->editingId) : null;
+    }
+
+    /**
+     * Slug rules: 1-50 lower-case letters, digits, dot, dash, underscore; an unchanged slug
+     * of an existing permission is accepted as stored.
+     *
+     * @param string      $table
+     * @param string|null $connection
+     * @return array<int, mixed>
+     *
+     * @aidlc-story US-RBAC-003
+     */
+    private function slugRules(string $table, ?string $connection): array
+    {
+        $rules = ['required', 'string', 'max:50', new UniqueIgnoringCase($table, 'slug', $this->editingId, $connection)];
+        if ((string) ($this->form['slug'] ?? '') !== (string) $this->storedPermission()?->slug) {
+            $rules[] = 'regex:/^[a-z0-9._-]{1,50}$/';
+        }
+
+        return $rules;
     }
 
     /**
@@ -190,20 +251,33 @@ class PermissionManager extends ResourcePanel
     }
 
     /**
-     * Flat list of route options for the searchable-select component.
+     * Flat list of route options for the searchable-select component, plus one
+     * "custom" option for every saved http_uri entry that is not a known route (a
+     * removed plugin, a hand-written pattern). WHY: the picker keeps only ids it has
+     * options for, so without this an unknown entry would be dropped silently as soon
+     * as another chip changes (ADR-admin-shell-rbac-permission-route-picker-scoping).
      *
      * @return array<int, array{id:string, label:string}>
+     *
+     * @aidlc-story US-RBAC-003
      */
     public function getRouteOptionsProperty(): array
     {
         $flat = [];
         foreach ($this->routeGroups as $routes) {
             foreach ($routes as $r) {
-                $flat[] = ['id' => $r['uri'], 'label' => $r['method'] . '  ' . $r['path']];
+                $flat[$r['uri']] = ['id' => $r['uri'], 'label' => $r['method'] . '  ' . $r['path']];
             }
         }
 
-        return $flat;
+        foreach ((array) ($this->form['http_uri'] ?? []) as $saved) {
+            $saved = trim((string) $saved);
+            if ($saved !== '' && !isset($flat[$saved])) {
+                $flat[$saved] = ['id' => $saved, 'label' => gp247_language_render('admin.rbac.custom_route') . ': ' . $saved];
+            }
+        }
+
+        return array_values($flat);
     }
 
     /**

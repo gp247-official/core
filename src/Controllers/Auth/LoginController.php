@@ -150,7 +150,9 @@ class LoginController extends RootAdminController
         $validator = Validator::make($dataOrigin, [
             'name' => 'required|string|max:100',
             'avatar' => 'nullable|string|max:255',
-            'email'    => 'nullable|string|email|max:255|unique:"'.AdminUser::class.'",email,' . $user->id . ',id',
+            // WHY UniqueIgnoringCase: "Ann@x.com" and "ann@x.com" are one address whatever the column
+            // collation (US-RBAC-003); max 150 is the column length.
+            'email'    => ['nullable', 'string', 'email', 'max:150', new \GP247\Core\AdminShell\Infrastructure\UniqueIgnoringCase((new AdminUser())->getTable(), 'email', $user->id, (new AdminUser())->getConnectionName())],
             'password' => $this->rulePasswordNullable(),
         ], [
             'username.regex' => gp247_language_render('admin.user.username_validate'),

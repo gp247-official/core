@@ -2,21 +2,26 @@
 
 namespace GP247\Core\AdminShell\Http\Livewire;
 
+use GP247\Core\AdminShell\Domain\ProtectedRecordException;
 use GP247\Core\AdminShell\Infrastructure\HasValidationLabels;
 use GP247\Core\AdminShell\Infrastructure\ResourcePanel;
+use GP247\Core\AdminShell\Infrastructure\UniqueIgnoringCase;
 use GP247\Core\Models\AdminPermission;
 use GP247\Core\Models\AdminRole;
 use GP247\Core\Models\AdminUser;
 use Illuminate\Contracts\View\View;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Two-panel role manager (ADR-005): add/edit form left + live list right.
  * Extends ResourcePanel; permission and user assignment pickers are included
- * inline. Built-in roles (GP247_GUARD_ROLES) are read-only. Gated by `admin_role`.
+ * inline. Gated by `admin_role`; saving and deleting are for administrators only.
+ * Built-in roles (administrator, view.all) keep their slug and cannot be deleted; their
+ * name, permissions and members can change. Nobody can take themselves, or the root
+ * account, out of the administrator role.
  *
  * @aidlc-unit admin-shell-rbac
- * @aidlc-story US-RBAC-003
+ * @aidlc-story US-RBAC-003, US-RBAC-management-administrator-only
  * @aidlc-adr ADR-001, ADR-005, ADR-007
  */
 class RoleManager extends ResourcePanel
@@ -127,13 +132,17 @@ class RoleManager extends ResourcePanel
      */
     protected function rules(): array
     {
-        $table = (new AdminRole())->getTable();
+        $model = new AdminRole();
+        $table = $model->getTable();
+        $connection = $model->getConnectionName();
 
         return [
-            'form.name'           => ['required', 'string', 'max:50', Rule::unique($table, 'name')->ignore($this->editingId)],
-            'form.slug'           => ['required', 'string', 'min:3', 'max:50', 'regex:/^([0-9A-Za-z._\-]+)$/', Rule::unique($table, 'slug')->ignore($this->editingId)],
+            'form.name'           => ['required', 'string', 'max:50', new UniqueIgnoringCase($table, 'name', $this->editingId, $connection)],
+            'form.slug'           => $this->slugRules($table, $connection),
             'form.permissions'    => ['array'],
+            'form.permissions.*'  => ['string'],
             'form.administrators' => ['array'],
+            'form.administrators.*' => ['string'],
         ];
     }
 
@@ -143,7 +152,7 @@ class RoleManager extends ResourcePanel
     protected function messages(): array
     {
         return array_merge($this->localizedRuleMessages(), [
-            'form.slug.regex' => 'The slug may only contain letters, numbers, dot, dash and underscore.',
+            'form.slug.regex' => 'The slug may only contain lower-case letters, numbers, dot, dash and underscore.',
         ]);
     }
 
@@ -163,15 +172,82 @@ class RoleManager extends ResourcePanel
     }
 
     /**
+     * Roles, permissions and admin accounts grant power: only an administrator writes here.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-RBAC-management-administrator-only
+     */
+    protected function writesRequireAdministrator(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Store slugs in lower case, and keep a built-in role's slug whatever the form says.
+     *
+     * @return void
+     *
+     * @aidlc-story US-RBAC-003
+     */
+    public function save(): void
+    {
+        $stored = $this->storedRole();
+        $slug = trim((string) ($this->form['slug'] ?? ''));
+        // WHY keep an unchanged slug as stored: a plugin may have created it with capitals and
+        // check it by exact slug; only a new or changed slug follows the lower-case rule.
+        $this->form['slug'] = ($stored !== null && ($stored->isBuiltIn() || $slug === (string) $stored->slug))
+            ? (string) $stored->slug
+            : mb_strtolower($slug);
+
+        parent::save();
+    }
+
+    /**
+     * @return AdminRole|null The role being edited, as stored.
+     */
+    private function storedRole(): ?AdminRole
+    {
+        return $this->editingId !== null ? AdminRole::find($this->editingId) : null;
+    }
+
+    /**
+     * Slug rules: 1-50 lower-case letters, digits, dot, dash, underscore; an unchanged slug
+     * of an existing role is accepted as stored.
+     *
+     * @param string      $table
+     * @param string|null $connection
+     * @return array<int, mixed>
+     *
+     * @aidlc-story US-RBAC-003
+     */
+    private function slugRules(string $table, ?string $connection): array
+    {
+        $rules = ['required', 'string', 'max:50', new UniqueIgnoringCase($table, 'slug', $this->editingId, $connection)];
+        if ((string) ($this->form['slug'] ?? '') !== (string) $this->storedRole()?->slug) {
+            $rules[] = 'regex:/^[a-z0-9._-]{1,50}$/';
+        }
+
+        return $rules;
+    }
+
+    /**
      * @param array<string, mixed> $data
      * @return void
+     * @throws ValidationException When the members would demote yourself or the root account.
      */
     protected function persist(array $data): void
     {
-        $attributes = ['name' => $data['name'], 'slug' => $data['slug']];
+        $role = $this->editingId !== null ? AdminRole::findOrFail($this->editingId) : null;
+        $members = array_map('strval', $data['administrators'] ?? []);
 
-        if ($this->editingId !== null) {
-            $role = AdminRole::findOrFail($this->editingId);
+        if ($role !== null && $role->slug === 'administrator') {
+            $this->assertAdministratorsKept($role, $members);
+        }
+
+        $attributes = ['name' => $data['name'], 'slug' => $role?->isBuiltIn() ? $role->slug : $data['slug']];
+
+        if ($role !== null) {
             $role->update($attributes);
         } else {
             $role = AdminRole::create($attributes);
@@ -180,46 +256,60 @@ class RoleManager extends ResourcePanel
         }
 
         $role->permissions()->sync($data['permissions'] ?? []);
-        $role->administrators()->sync($data['administrators'] ?? []);
+        $role->administrators()->sync($members);
+    }
+
+    /**
+     * Refuse member lists that take you, or the root account, out of the administrator
+     * role. Together with "only an administrator writes here", this keeps at least one
+     * active administrator: the one saving stays in the role.
+     *
+     * @param AdminRole          $role    The administrator role being saved.
+     * @param array<int, string> $members Member ids submitted by the form.
+     * @return void
+     * @throws ValidationException
+     *
+     * @aidlc-story US-RBAC-management-administrator-only
+     */
+    private function assertAdministratorsKept(AdminRole $role, array $members): void
+    {
+        $current = $role->administrators()->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $self = admin()->user()?->id;
+        $root = defined('GP247_GUARD_ADMIN') ? array_map('strval', (array) GP247_GUARD_ADMIN) : [];
+
+        foreach (array_merge($self !== null ? [(string) $self] : [], $root) as $kept) {
+            if (in_array($kept, $current, true) && !in_array($kept, $members, true)) {
+                throw ValidationException::withMessages([
+                    'form.administrators' => gp247_language_render('admin.rbac.cannot_remove_administrator'),
+                ]);
+            }
+        }
     }
 
     /**
      * @param int|string $id
      * @return void
+     * @throws ProtectedRecordException When the role is built in.
      */
     protected function deleteModel($id): void
     {
-        if (in_array((int) $id, $this->guardedIds(), true)) {
-            return;
-        }
-
         $model = AdminRole::find($id);
-        if ($model !== null) {
-            $model->delete();
-        }
-    }
-
-    /**
-     * Skip editing guarded (built-in) roles.
-     *
-     * @param int|string $id
-     * @return void
-     */
-    public function editRow($id): void
-    {
-        if (in_array((int) $id, $this->guardedIds(), true)) {
+        if ($model === null) {
             return;
         }
+        if ($model->isBuiltIn()) {
+            throw ProtectedRecordException::because('admin.rbac.built_in_role_protected');
+        }
 
-        parent::editRow($id);
+        $model->delete();
     }
 
     /**
-     * @return array<int, int> Built-in role ids that must not be edited/deleted.
+     * @return array<int, int> Ids of the built-in roles (delete is hidden for them).
      */
     public function guardedIds(): array
     {
-        return defined('GP247_GUARD_ROLES') ? array_map('intval', (array) GP247_GUARD_ROLES) : [];
+        return AdminRole::whereIn('slug', AdminRole::BUILT_IN_SLUGS)->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     /**
@@ -230,6 +320,7 @@ class RoleManager extends ResourcePanel
         return view($this->panelView(), [
             'rows'        => $this->rows(),
             'guardedIds'  => $this->guardedIds(),
+            'slugLocked'  => $this->editingId !== null && (bool) AdminRole::find($this->editingId)?->isBuiltIn(),
             'permOptions' => AdminPermission::orderBy('name')->get(['id', 'name', 'slug'])
                 ->map(fn ($p) => ['id' => (string) $p->id, 'label' => $p->name . ' (' . $p->slug . ')'])
                 ->all(),

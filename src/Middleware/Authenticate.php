@@ -18,6 +18,9 @@ class Authenticate
      */
     public function handle($request, Closure $next)
     {
+        // WHY: permissions are memoised per process; a new request must read the current ones
+        // (US-RBAC-001: granted or revoked permissions apply from the next request).
+        \GP247\Core\Models\AdminUser::flushRequestCache();
         $redirectTo = gp247_route_admin('admin.login');
         if (Auth::guard('admin')->guest() && !$this->shouldPassThrough($request)) {
             return redirect()->guest($redirectTo);
@@ -29,6 +32,18 @@ class Authenticate
             $request->session()->regenerateToken();
 
             return redirect()->guest($redirectTo);
+        }
+        if (Auth::guard('admin')->check() && $this->isLocked(Auth::guard('admin')->user())) {
+            // WHY: the login form only admits active accounts, but a session opened before the
+            // account was locked would otherwise keep working until it expires (US-RBAC-001).
+            Auth::guard('admin')->logout();
+            if ($request->hasSession()) {
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
+
+            return redirect()->guest($redirectTo)
+                ->withErrors(['username' => gp247_language_render('admin.rbac.account_locked')]);
         }
         if (Auth::guard('admin')->user()?->isAdministrator()) {
             // WHY here and Administrator only: the page request of the one role that sees System
@@ -42,6 +57,23 @@ class Authenticate
         }
 
         return $next($request);
+    }
+
+    /**
+     * Whether the signed-in account has been locked since its session opened. The column is
+     * NOT NULL (default 1), so a missing value only comes from an unsaved stand-in user.
+     *
+     * @param \Illuminate\Contracts\Auth\Authenticatable|null $user
+     * @return bool
+     *
+     * @aidlc-unit rbac
+     * @aidlc-story US-RBAC-001
+     */
+    protected function isLocked($user): bool
+    {
+        $status = $user?->getAttribute('status');
+
+        return $status !== null && (int) $status !== 1;
     }
 
     /**

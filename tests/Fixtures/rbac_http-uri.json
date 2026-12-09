@@ -1,0 +1,38 @@
+{
+    "rule": "A permission http_uri (comma-separated METHOD::pattern) grants a request when an entry's method is ANY or the method the request is checked as (GET for GET/HEAD, POST for every other method) and its pattern covers the full admin path: exact, base/* (base or below), prefix* (string prefix), base/{id} (base or below); a METHOD:: entry also grants the route whose template it names exactly",
+    "trace": [
+        "US-RBAC-001",
+        "US-rbac-handler-authorization",
+        "ADR-rbac-single-authorization-decision"
+    ],
+    "php_source": "vendor/gp247/core/src/Models/AdminUser.php canAccessUrl + matchUriPattern; vendor/gp247/core/src/Models/AdminPermission.php passesFor (METHOD::route template)",
+    "php_commit": "core@dcc2b35",
+    "cases": [
+        { "name": "exact path", "input": { "http_uri": "GET::gp247_admin", "method": "GET", "path": "gp247_admin" }, "expected": { "granted": true } },
+        { "name": "exact path does not cover a child", "input": { "http_uri": "GET::gp247_admin", "method": "GET", "path": "gp247_admin/config" }, "expected": { "granted": false } },
+        { "name": "slashes around path and pattern are ignored", "input": { "http_uri": "GET::/gp247_admin/", "method": "GET", "path": "/gp247_admin/" }, "expected": { "granted": true } },
+        { "name": "wildcard covers its base", "input": { "http_uri": "ANY::gp247_admin/config/*", "method": "GET", "path": "gp247_admin/config" }, "expected": { "granted": true } },
+        { "name": "wildcard covers a child", "input": { "http_uri": "ANY::gp247_admin/config/*", "method": "POST", "path": "gp247_admin/config/general" }, "expected": { "granted": true } },
+        { "name": "wildcard covers a grandchild", "input": { "http_uri": "ANY::gp247_admin/config/*", "method": "GET", "path": "gp247_admin/config/a/b" }, "expected": { "granted": true } },
+        { "name": "wildcard does not cover a sibling sharing the prefix", "input": { "http_uri": "ANY::gp247_admin/config/*", "method": "GET", "path": "gp247_admin/configx" }, "expected": { "granted": false } },
+        { "name": "trailing star is a string prefix", "input": { "http_uri": "ANY::gp247_admin/order*", "method": "GET", "path": "gp247_admin/orders" }, "expected": { "granted": true } },
+        { "name": "trailing star needs the whole prefix", "input": { "http_uri": "ANY::gp247_admin/order*", "method": "GET", "path": "gp247_admin/ord" }, "expected": { "granted": false } },
+        { "name": "id suffix covers its base", "input": { "http_uri": "POST::gp247_admin/order/{id}", "method": "POST", "path": "gp247_admin/order" }, "expected": { "granted": true } },
+        { "name": "id suffix covers a record", "input": { "http_uri": "POST::gp247_admin/order/{id}", "method": "POST", "path": "gp247_admin/order/OR-1" }, "expected": { "granted": true } },
+        { "name": "id suffix does not cover a sibling", "input": { "http_uri": "POST::gp247_admin/order/{id}", "method": "POST", "path": "gp247_admin/orders" }, "expected": { "granted": false } },
+        { "name": "GET entry does not grant a write", "input": { "http_uri": "GET::gp247_admin/config/*", "method": "POST", "path": "gp247_admin/config/general" }, "expected": { "granted": false } },
+        { "name": "POST entry does not grant a read", "input": { "http_uri": "POST::gp247_admin/config/*", "method": "GET", "path": "gp247_admin/config/general" }, "expected": { "granted": false } },
+        { "name": "HEAD is checked as GET", "input": { "http_uri": "GET::gp247_admin", "method": "HEAD", "path": "gp247_admin" }, "expected": { "granted": true } },
+        { "name": "DELETE is checked as POST", "input": { "http_uri": "POST::gp247_admin/config/*", "method": "DELETE", "path": "gp247_admin/config/general" }, "expected": { "granted": true } },
+        { "name": "a PUT entry never matches since writes are checked as POST", "input": { "http_uri": "PUT::gp247_admin/config/*", "method": "PUT", "path": "gp247_admin/config/general" }, "expected": { "granted": false } },
+        { "name": "lower-case method in the entry", "input": { "http_uri": "get::gp247_admin", "method": "GET", "path": "gp247_admin" }, "expected": { "granted": true } },
+        { "name": "several entries grant their union", "input": { "http_uri": "GET::gp247_admin, ANY::gp247_admin/config/*", "method": "POST", "path": "gp247_admin/config/x" }, "expected": { "granted": true } },
+        { "name": "malformed entries grant nothing and do not break the others", "input": { "http_uri": "junk,FETCH::gp247_admin,ANY::gp247_admin/x", "method": "GET", "path": "gp247_admin/x" }, "expected": { "granted": true } },
+        { "name": "an empty http_uri grants nothing", "input": { "http_uri": "", "method": "GET", "path": "gp247_admin" }, "expected": { "granted": false } },
+        { "name": "a method entry naming the route template grants that route", "input": { "http_uri": "POST::gp247_admin/config/{form}", "method": "POST", "path": "gp247_admin/config/general", "template": "/gp247_admin/config/{form}" }, "expected": { "granted": true } },
+        { "name": "the route template is not matched without a template", "input": { "http_uri": "POST::gp247_admin/config/{form}", "method": "POST", "path": "gp247_admin/config/general" }, "expected": { "granted": false } },
+        { "name": "the route template needs the entry's method", "input": { "http_uri": "POST::gp247_admin/config/{form}", "method": "GET", "path": "gp247_admin/config/general", "template": "/gp247_admin/config/{form}" }, "expected": { "granted": false } },
+        { "name": "ANY entries match the path only, never the template", "input": { "http_uri": "ANY::gp247_admin/config/{form}", "method": "POST", "path": "gp247_admin/config/general", "template": "gp247_admin/config/{form}" }, "expected": { "granted": false } },
+        { "name": "the admin prefix is part of the pattern", "input": { "http_uri": "ANY::other_admin/config/*", "method": "GET", "path": "gp247_admin/config/general" }, "expected": { "granted": false } }
+    ]
+}
