@@ -4,6 +4,7 @@ namespace GP247\Core\Backup\Livewire;
 
 use GP247\Core\AdminShell\Domain\AuthorizationException;
 use GP247\Core\Backup\Application\ArchiveActions;
+use GP247\Core\Backup\Application\ArchiveOrigin;
 use GP247\Core\Backup\Application\BackupAccess;
 use GP247\Core\Backup\Application\BackupAudit;
 use GP247\Core\Backup\Application\BackupFeature;
@@ -12,6 +13,7 @@ use GP247\Core\Backup\Application\DashboardStatus;
 use GP247\Core\Backup\Application\DataGroupRegistry;
 use GP247\Core\Backup\Application\PostIncidentChecklist;
 use GP247\Core\Backup\Application\DownloadTokenService;
+use GP247\Core\Backup\Application\KeyResetService;
 use GP247\Core\Backup\Application\KeyService;
 use GP247\Core\Backup\Application\OffsiteService;
 use GP247\Core\Backup\Application\ScheduleClock;
@@ -107,8 +109,13 @@ class BackupDashboard extends Component
             'setupPassword' => gp247_language_render('admin.backup.setup.password'),
             'setupPasswordConfirm' => gp247_language_render('admin.backup.setup.password_again'),
         ]);
+        $signingKeyKept = ArchiveOrigin::signingKey($keys) !== null;
         try {
             $recovery = $keys->setup($this->setupPassword);
+            if (!$signingKeyKept) {
+                // Keys removed by hand, or the signing key became unreadable after a reset.
+                KeyResetService::markArchivesUnverified();
+            }
         } catch (BackupKeyError $e) {
             $this->notice('admin.backup.setup.failed', 'error');
             BackupAudit::record('key_setup', BackupAudit::FAILED);
@@ -419,7 +426,8 @@ class BackupDashboard extends Component
     public function render(): View
     {
         $this->authorizeScreen();
-        $setUp = (new KeyService)->isSetUp();
+        $keys = new KeyService;
+        $setUp = $keys->isSetUp();
         $registry = new DataGroupRegistry;
         $dialogId = $this->deleteArchiveId ?? $this->verifyArchiveId;
 
@@ -429,6 +437,8 @@ class BackupDashboard extends Component
             'status' => (new DashboardStatus)->summary(),
             'rpo' => (new ScheduleClock)->rpo(),
             'archives' => $setUp ? $this->archives() : null,
+            'currentKeyIds' => $setUp ? $keys->currentKeyIds() : null,
+            'oldArchives' => $setUp ? 0 : KeyResetService::finishedArchives(),
             'groups' => $registry->groups(),
             'otherTables' => count($registry->unassigned()),
             'fileGroups' => array_keys((array) config('gp247-config.backup.file_groups', [])),

@@ -4,7 +4,7 @@ namespace GP247\Core\Backup\Application;
 
 /**
  * E-mails to the site owner (root store e-mail) about the backup feature: a backup failed,
- * someone downloaded an archive, someone restored. Uses the site's own mail settings; when mail
+ * someone downloaded an archive, someone restored, the backup keys were reset. Uses the site's own mail settings; when mail
  * is switched off nothing is sent (the backup screen warns), and a sending error never breaks
  * the action that triggered it. The "no recent backup" mail comes with the schedule (BK-7).
  *
@@ -97,6 +97,22 @@ class BackupNotifier
             'archive' => (string) $archiveId,
             'status' => $status,
             'error' => mb_substr((string) $error, 0, 200),
+        ]);
+    }
+
+    /**
+     * The backup keys were reset: until a new password is set the site makes no backup.
+     *
+     * @param string $by Admin username, or "command line".
+     * @return bool
+     *
+     * @aidlc-story US-backup-admin-notifications, US-backup-engine-key-reset
+     */
+    public function keysReset(string $by): bool
+    {
+        return $this->send('keys_reset', [
+            'user' => $by,
+            'ip' => (string) (gp247_get_real_ip_client() ?: '—'),
         ]);
     }
 

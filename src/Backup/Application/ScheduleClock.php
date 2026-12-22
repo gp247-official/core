@@ -57,7 +57,8 @@ final class ScheduleClock
             if ($tried !== null && $tried->diffInSeconds(now(), true) < self::RETRY_SECONDS) {
                 return false;
             }
-            $last = $this->lastScheduled();
+            // An archive made before a key reset does not use up this cycle: the site has no backup it can open.
+            $last = $this->lastScheduled($this->keys()->currentKeyIds());
 
             return $last === null || $last->diffInMinutes(now(), true) >= $settings['hours'] * 60;
         } catch (\Throwable $e) {
@@ -86,12 +87,14 @@ final class ScheduleClock
     }
 
     /**
+     * @param list<string>|null $keyIds Only archives of these keys (null = of any key).
      * @return Carbon|null When the newest scheduled archive was started (any outcome).
      */
-    public function lastScheduled(): ?Carbon
+    public function lastScheduled(?array $keyIds = null): ?Carbon
     {
         $at = DB::connection(GP247_DB_CONNECTION)->table(GP247_DB_PREFIX . 'backup_archive')
             ->where('reason', Archive::REASON_SCHEDULED)->whereIn('status', [Archive::STATUS_OK, Archive::STATUS_BROKEN, Archive::STATUS_RUNNING, Archive::STATUS_VERIFYING])
+            ->when($keyIds !== null, fn ($q) => $q->whereIn('key_id', $keyIds))
             ->max('created_at');
 
         return $at === null ? null : Carbon::parse($at);
@@ -107,6 +110,7 @@ final class ScheduleClock
             return false;
         }
         $limit = $settings['hours'] * 2 * 60;
+        // WHY archives of any key: this is about cron running, not about what protects the site.
         $last = $this->lastScheduled();
         if ($last !== null) {
             return $last->diffInMinutes(now(), true) > $limit;
@@ -124,8 +128,11 @@ final class ScheduleClock
     public function rpo(): array
     {
         $settings = ScheduleSettings::read();
+        $keyIds = $this->keys()->currentKeyIds();
         $lastOk = DB::connection(GP247_DB_CONNECTION)->table(GP247_DB_PREFIX . 'backup_archive')
-            ->where('status', Archive::STATUS_OK)->where('reason', '!=', Archive::REASON_IMPORT)->max('created_at');
+            ->where('status', Archive::STATUS_OK)->where('reason', '!=', Archive::REASON_IMPORT)
+            ->when($keyIds !== null, fn ($q) => $q->whereIn('key_id', $keyIds))
+            ->max('created_at');
 
         return $settings + [
             'last_ok_hours' => $lastOk === null ? null : (int) floor(Carbon::parse($lastOk)->diffInMinutes(now(), true) / 60),

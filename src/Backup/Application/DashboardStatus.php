@@ -57,7 +57,10 @@ final class DashboardStatus
         $table = DB::connection(GP247_DB_CONNECTION)->table(GP247_DB_PREFIX . 'backup_archive');
         // WHY not imported archives: they were made elsewhere (or earlier) — they say nothing about
         // how recent this site's own backups are.
-        $own = fn () => $table->clone()->where('reason', '!=', Archive::REASON_IMPORT);
+        // Nor archives made before a key reset: nobody can open them with the secrets in use now.
+        $keyIds = $this->keys->currentKeyIds();
+        $own = fn () => $table->clone()->where('reason', '!=', Archive::REASON_IMPORT)
+            ->when($keyIds !== null, fn ($q) => $q->whereIn('key_id', $keyIds));
         $lastOk = $own()->where('status', Archive::STATUS_OK)->orderByDesc('created_at')->orderByDesc('id')->first();
         $latest = $own()->whereIn('status', [Archive::STATUS_OK, Archive::STATUS_BROKEN])->orderByDesc('created_at')->orderByDesc('id')->first();
         $age = $lastOk === null ? null : (int) floor(Carbon::parse($lastOk->created_at)->diffInMinutes($now, true) / 60);

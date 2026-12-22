@@ -95,7 +95,8 @@ final class BackupService
         if (!Archive::validReason($reason)) {
             throw new BackupRefused(BackupRefused::REASON_INVALID);
         }
-        $ring = $this->keys->keyRing();
+        // Fails before the estimate when there is no usable key ring; read again under the lock below.
+        $this->keys->keyRing();
         $resolved = $this->resolver->resolve($scope);
         $estimate = $this->estimateResolved($resolved);
 
@@ -120,7 +121,7 @@ final class BackupService
             'warnings' => array_values(array_unique($resolved['warnings'])),
         ];
 
-        $jobId = DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($archiveId, $scope, $reason, $resolved, $ring, $options, $cursor, $needed) {
+        $jobId = DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($archiveId, $scope, $reason, $resolved, $options, $cursor, $needed) {
             // Serialises concurrent requests: the second one waits here, then sees the first job.
             // The vault is resolved under the same lock (its random name is created on first use).
             AdminConfig::where('store_id', GP247_STORE_ID_GLOBAL)->where('key', BackupFeature::CONFIG_KEY)->lockForUpdate()->first();
@@ -131,6 +132,9 @@ final class BackupService
             if (($other = WriteActivity::busy(WriteProbe::KEY)) !== null) {
                 throw new BackupRefused(BackupRefused::BUSY_ELSEWHERE, $other['key'], ['activity' => $other['label']]);
             }
+            // WHY again: the estimate takes time, and the keys may have been reset or changed meanwhile —
+            // the archive must be listed under the keys it will be made with.
+            $ring = $this->keys->keyRing();
             $free = $this->vault->freeBytes();
             if ($free !== null && $free < $needed) {
                 throw new BackupRefused(BackupRefused::DISK_SPACE, 'not enough free space', ['free' => $free, 'needed' => $needed]);

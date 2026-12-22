@@ -51,16 +51,40 @@ final class AdminConfigKeyStore implements KeyStore
     public function putMany(#[\SensitiveParameter] array $values, array $secretKeys = [], array $expect = []): void
     {
         DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($values, $secretKeys, $expect) {
-            foreach ($expect as $key => $expected) {
-                $row = AdminConfig::where('store_id', GP247_STORE_ID_GLOBAL)->where('key', $key)->lockForUpdate()->first();
-                $current = $row === null ? null : (string) $row->value;
-                if ($current !== $expected) {
-                    throw new KeyStoreConflict('Backup key ring changed concurrently.');
-                }
-            }
+            $this->assertUnchanged($expect);
             foreach ($values as $key => $value) {
                 AdminConfig::setConfigValue(self::GROUP, $key, GP247_STORE_ID_GLOBAL, $value, in_array($key, $secretKeys, true) ? 1 : 0);
             }
         });
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function forget(array $keys, array $expect = []): void
+    {
+        DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($keys, $expect) {
+            $this->assertUnchanged($expect);
+            AdminConfig::where('store_id', GP247_STORE_ID_GLOBAL)->whereIn('key', $keys)->delete();
+        });
+        AdminConfig::forgetMemo();
+    }
+
+    /**
+     * Lock the expected rows and compare them (called inside the write's transaction).
+     *
+     * @param array<string, string|null> $expect Key => value it must have now (null = absent).
+     * @return void
+     * @throws KeyStoreConflict
+     */
+    private function assertUnchanged(array $expect): void
+    {
+        foreach ($expect as $key => $expected) {
+            $row = AdminConfig::where('store_id', GP247_STORE_ID_GLOBAL)->where('key', $key)->lockForUpdate()->first();
+            $current = $row === null ? null : (string) $row->value;
+            if ($current !== $expected) {
+                throw new KeyStoreConflict('Backup key ring changed concurrently.');
+            }
+        }
     }
 }

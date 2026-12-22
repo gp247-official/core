@@ -17,7 +17,7 @@ use OpenSSLAsymmetricKey;
 use RuntimeException;
 
 /**
- * Site backup key ring: set-up (password + recovery key), password change, new recovery key,
+ * Site backup key ring: set-up (password + recovery key), password change, new recovery key, reset,
  * unlocking a private key, and the signing key of archive headers.
  *
  * The server keeps only the public key, the wrapped copies of the private key, previous private
@@ -32,7 +32,7 @@ use RuntimeException;
  * the secrets they were made under.
  *
  * @aidlc-unit backup-engine
- * @aidlc-story US-backup-engine-key-setup, US-backup-engine-encryption
+ * @aidlc-story US-backup-engine-key-setup, US-backup-engine-encryption, US-backup-engine-key-reset
  * @aidlc-adr backup-engine_envelope-encryption, backup-engine_tamper-evidence
  */
 final class KeyService
@@ -47,6 +47,7 @@ final class KeyService
     public const SIGNING_KEY = 'backup_signing_key';
     public const CREATED_AT = 'backup_key_created_at';
     private const SIGNING_KEY_BYTES = 32;
+    private const RESET_CODE_LENGTH = 8;
 
     /** problem(): the signing key is stored in clear — someone may have replaced the key ring. */
     public const PROBLEM_SIGNING_KEY_PLAINTEXT = 'signing_key_plaintext';
@@ -85,7 +86,8 @@ final class KeyService
 
     /**
      * Create the site key pair, wrap it with the password and a new recovery key, create the
-     * signing key. The recovery key is returned once and never stored in clear.
+     * signing key (after a reset the trusted one of the site is used again). The recovery key is
+     * returned once and never stored in clear.
      *
      * @param string $password Backup password (≥ 12 characters).
      * @return RecoveryKey Show to the user once.
@@ -98,7 +100,9 @@ final class KeyService
         }
         $this->assertPassword($password);
 
-        $signingKey = random_bytes(self::SIGNING_KEY_BYTES);
+        // WHY reuse: archives made before a reset are signed with it; under another key they would be
+        // refused as altered files although nobody touched them.
+        $signingKey = $this->signingKey() ?? random_bytes(self::SIGNING_KEY_BYTES);
         $recovery = RecoveryKey::generate();
         $values = $this->ringValues(OpenSsl::generateKeyPair(), $this->normalize($password), $recovery, [], $signingKey);
         $values[self::SIGNING_KEY] = base64_encode($signingKey);
@@ -111,6 +115,86 @@ final class KeyService
         }
 
         return $recovery;
+    }
+
+    /**
+     * @return string|null What a person types to confirm a reset of the keys in use now, null when there are none.
+     *
+     * @aidlc-story US-backup-engine-key-reset
+     */
+    public function resetCode(): ?string
+    {
+        $keyId = (string) $this->store->get(self::KEY_ID);
+
+        return $keyId === '' ? null : substr($keyId, 0, self::RESET_CODE_LENGTH);
+    }
+
+    /**
+     * @param string $code Typed confirmation (case and surrounding spaces do not matter).
+     * @return bool It is the code of the keys in use now.
+     *
+     * @aidlc-story US-backup-engine-key-reset
+     */
+    public function isResetCode(string $code): bool
+    {
+        $current = $this->resetCode();
+
+        return $current !== null && hash_equals(strtolower($current), strtolower(trim($code)));
+    }
+
+    /**
+     * Drop the key ring so the site can be set up again when both secrets are lost. Opens nothing:
+     * archives keep their own wrapped private key. The signing key stays while it can be trusted.
+     * Callers go through KeyResetService (running jobs, origin of the archives, log, mail).
+     *
+     * @param string $code See resetCode().
+     * @return bool True when the signing key was kept, false when it could not be trusted and was dropped too.
+     * @throws BackupNotSetUp When nothing is set up.
+     * @throws BackupKeyError CODE_MISMATCH: wrong code, or the keys were changed meanwhile.
+     *
+     * @aidlc-story US-backup-engine-key-reset
+     */
+    public function reset(string $code): bool
+    {
+        if (!$this->isSetUp()) {
+            throw new BackupNotSetUp;
+        }
+        $expect = [self::KEY_ID => $this->store->get(self::KEY_ID), self::RING_MAC => $this->store->get(self::RING_MAC)];
+        if (!$this->isResetCode($code)) {
+            throw new BackupKeyError(BackupKeyError::CODE_MISMATCH);
+        }
+        $trusted = ArchiveOrigin::signingKey($this) !== null;
+        $drop = [self::KEY_ID, self::PUBLIC_KEY, self::WRAP_PASSWORD, self::WRAP_RECOVERY, self::PREVIOUS, self::RING_MAC, self::CREATED_AT];
+        try {
+            $this->store->forget($trusted ? $drop : [...$drop, self::SIGNING_KEY], $expect);
+        } catch (KeyStoreConflict) {
+            throw new BackupKeyError(BackupKeyError::CODE_MISMATCH);
+        }
+
+        return $trusted;
+    }
+
+    /**
+     * Key ids whose archives open with the backup password / recovery key in use now: the current
+     * pair and the previous ones sealed for it. An archive of any other key needs the secrets it
+     * was made under, so it does not protect the site any more.
+     *
+     * @return list<string>|null Empty before set-up; null when the ring cannot be read or verified (unknown).
+     *
+     * @aidlc-story US-backup-engine-key-reset, US-backup-admin-dashboard
+     */
+    public function currentKeyIds(): ?array
+    {
+        if (!$this->isSetUp()) {
+            return [];
+        }
+        try {
+            $ring = $this->readRing();
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return $ring === null ? null : [$ring->keyId, ...array_filter(array_column($ring->previous, 'key_id'), 'is_string')];
     }
 
     /**

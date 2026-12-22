@@ -5,10 +5,12 @@
     bundle (gp247.md §3a), logical properties for RTL.
 
     @aidlc-unit backup-admin
-    @aidlc-story US-backup-admin-dashboard, US-backup-admin-permissions, US-backup-engine-key-setup, US-backup-engine-data-groups
+    @aidlc-story US-backup-admin-dashboard, US-backup-admin-permissions, US-backup-engine-key-setup, US-backup-engine-key-reset, US-backup-engine-data-groups
     @aidlc-adr backup-admin_step-up-and-signed-download
 
     Variables: $enabled, $setUp (bool), $status (DashboardStatus::summary()), $rpo (ScheduleClock::rpo()), $archives (paginator|null),
+    $currentKeyIds (list of key ids the secrets in use now open|null when unknown), $oldArchives (int, finished backups while no
+    password is set: made before the backup keys were reset),
     $groups (key => DataGroup), $fileGroups (list), $otherTables (int, tables only a full backup holds),
     $can (create/download/restore/settings), $staleHours,
     $stepUpNeedsCode, $tickUrl, $postIncident (open checklist|null — BK-5),
@@ -52,6 +54,9 @@
     {{-- First-time set-up: backup password, then the recovery key shown once --}}
     @if (!$setUp || $shownRecoverySecret !== null)
         <x-gp247::card :title="gp247_language_render('admin.backup.setup.title')" data-testid="backup-setup">
+            @if ($oldArchives > 0)
+                <x-gp247::alert type="info" class="mb-4" data-testid="backup-setup-old-archives">{{ gp247_language_render('admin.backup.setup.old_archives', ['count' => $oldArchives]) }}</x-gp247::alert>
+            @endif
             @if (!$can['settings'])
                 <p class="text-sm text-gray-600 dark:text-gray-300" data-testid="backup-setup-ask-admin">{{ gp247_language_render('admin.backup.setup.ask_administrator') }}</p>
             @elseif ($shownRecoverySecret === null)
@@ -120,7 +125,11 @@
                 </div>
                 <div class="space-y-1">
                     @foreach ($status['warnings'] as $warning)
-                        <x-gp247::alert type="warning" data-testid="backup-warning-{{ $warning }}">{{ gp247_language_render('admin.backup.warning.' . $warning, ['hours' => $staleHours]) }}</x-gp247::alert>
+                        <x-gp247::alert type="warning" data-testid="backup-warning-{{ $warning }}">{{ gp247_language_render('admin.backup.warning.' . $warning, ['hours' => $staleHours]) }}
+                            @if ($warning === 'key_ring_untrusted' && $can['settings'])
+                                <a href="{{ gp247_route_admin('admin.backup.settings') }}#security" class="font-medium underline" data-testid="backup-warning-reset-link">{{ gp247_language_render('admin.backup.reset.submit') }}</a>
+                            @endif
+                        </x-gp247::alert>
                     @endforeach
                 </div>
             </div>
@@ -239,6 +248,11 @@
                             <x-gp247::badge :color="match ($archive->status) { 'ok' => 'green', 'broken' => 'red', 'cancelled' => 'gray', default => 'amber' }" data-testid="backup-archive-status">{{ gp247_language_render('admin.backup.status.' . $archive->status) }}</x-gp247::badge>
                             @if ($archive->consistency)
                                 <span class="block text-xs text-gray-400">{{ gp247_language_render('admin.backup.consistency.' . $archive->consistency) }}</span>
+                            @endif
+                            {{-- Made before the backup keys were reset, or brought from another site. --}}
+                            @if ($currentKeyIds !== null && !in_array((string) $archive->key_id, $currentKeyIds, true))
+                                <x-gp247::badge color="amber" class="mt-1" data-testid="backup-archive-old-key">{{ gp247_language_render('admin.backup.list.old_key') }}</x-gp247::badge>
+                                <span class="block text-xs text-gray-400">{{ gp247_language_render('admin.backup.list.old_key_help') }}</span>
                             @endif
                         </td>
                         <td class="whitespace-nowrap px-4 py-3">

@@ -2,6 +2,7 @@
 
 namespace GP247\Core\Backup\Console;
 
+use GP247\Core\Backup\Application\KeyService;
 use GP247\Core\Backup\Application\PostIncidentChecklist;
 use GP247\Core\Backup\Domain\ArchiveRejected;
 use GP247\Core\Backup\Infrastructure\Format\ArchiveReader;
@@ -34,6 +35,7 @@ class BackupList extends GP247Command
         $rows = [];
         $known = [];
         try {
+            $keyIds = app(KeyService::class)->currentKeyIds();
             foreach ((new ArchiveRepository)->newestFirst() as $archive) {
                 $known[(string) $archive->id] = true;
                 $rows[] = [
@@ -44,6 +46,8 @@ class BackupList extends GP247Command
                     'origin' => (string) $archive->origin,
                     'consistency' => $archive->consistency === null ? null : (string) $archive->consistency,
                     'pinned' => (bool) $archive->pinned,
+                    // false: opens only with the password / recovery key it was made under; null: unknown.
+                    'current_key' => $keyIds === null ? null : in_array((string) $archive->key_id, $keyIds, true),
                     'size' => (int) $archive->size,
                     'created_at' => (string) $archive->created_at,
                     'verified_at' => $archive->verified_at === null ? null : (string) $archive->verified_at,
@@ -66,11 +70,14 @@ class BackupList extends GP247Command
         $pending = PostIncidentChecklist::pending();
 
         if (!$this->isJson()) {
-            $this->table(['Id', 'Kind', 'Reason', 'Status', 'Origin', 'Pinned', 'Size', 'Created'], array_map(fn ($r) => [
-                $r['id'], $r['kind'], $r['reason'], $r['status'], $r['origin'], $r['pinned'] ? 'yes' : '', $r['size'], $r['created_at'],
+            $this->table(['Id', 'Kind', 'Reason', 'Status', 'Origin', 'Key', 'Pinned', 'Size', 'Created'], array_map(fn ($r) => [
+                $r['id'], $r['kind'], $r['reason'], $r['status'], $r['origin'], $r['current_key'] === false ? 'old' : '', $r['pinned'] ? 'yes' : '', $r['size'], $r['created_at'],
             ], $rows));
             foreach ($uncatalogued as $entry) {
                 $this->warn('Not in the catalogue: ' . $entry['id'] . (isset($entry['created_at']) ? ' (' . $entry['created_at'] . ')' : ' (header unreadable)') . ' — catalogue it with: php artisan gp247:backup-import ' . app(LocalVault::class)->archiveDir($entry['id']));
+            }
+            if (in_array(false, array_column($rows, 'current_key'), true)) {
+                $this->line('Key "old": the backup opens only with the password or recovery key it was made under.');
             }
             if ($pending !== null) {
                 $this->warn('After the post-incident restore some tasks are still to be done by hand (see the backup screen or gp247:doctor).');

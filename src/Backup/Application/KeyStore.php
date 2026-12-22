@@ -35,4 +35,16 @@ interface KeyStore
      * @throws KeyStoreConflict When an expected value no longer holds; nothing is written.
      */
     public function putMany(array $values, array $secretKeys = [], array $expect = []): void;
+
+    /**
+     * Remove several values atomically, only if the expected current values still hold.
+     *
+     * @param list<string>               $keys   Keys to remove (absent ones are ignored).
+     * @param array<string, string|null> $expect Key => value it must have now (null = absent).
+     * @return void
+     * @throws KeyStoreConflict When an expected value no longer holds; nothing is removed.
+     *
+     * @aidlc-story US-backup-engine-key-reset
+     */
+    public function forget(array $keys, array $expect = []): void;
 }

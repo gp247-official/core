@@ -103,6 +103,7 @@ class CoreServiceProvider extends ServiceProvider
         \GP247\Core\Backup\Console\BackupVerify::class,
         \GP247\Core\Backup\Console\BackupPin::class,
         \GP247\Core\Backup\Console\BackupDelete::class,
+        \GP247\Core\Backup\Console\BackupKeyReset::class,
         \GP247\Core\Backup\Console\BackupImport::class,
         \GP247\Core\Backup\Console\BackupRestore::class,
         \GP247\Core\Backup\Console\BackupExportSql::class,

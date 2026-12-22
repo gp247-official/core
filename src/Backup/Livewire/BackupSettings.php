@@ -6,10 +6,12 @@ use GP247\Core\AdminShell\Domain\AuthorizationException;
 use GP247\Core\Backup\Application\BackupAccess;
 use GP247\Core\Backup\Application\BackupAudit;
 use GP247\Core\Backup\Application\BackupFeature;
+use GP247\Core\Backup\Application\KeyResetService;
 use GP247\Core\Backup\Application\KeyService;
 use GP247\Core\Backup\Application\RetentionService;
 use GP247\Core\Backup\Application\SecretAttemptLimiter;
 use GP247\Core\Backup\Domain\BackupKeyError;
+use GP247\Core\Backup\Domain\BackupNotSetUp;
 use GP247\Core\Backup\Domain\BackupRefused;
 use GP247\Core\Backup\Domain\BackupSecret;
 use GP247\Core\Backup\Domain\WrongBackupSecret;
@@ -27,11 +29,12 @@ use Livewire\Component;
  * Backup settings (Administrator only — the path is in PermissionMiddleware::administratorOnly()
  * and every action checks again): the on/off switch (off keeps every archive and hides the menu),
  * how many archives to keep, an optional storage folder outside the web root, and — after a
- * re-confirmation — a new backup password or a new recovery key (each shown once).
+ * re-confirmation — a new backup password or a new recovery key (each shown once), or a reset
+ * of the backup keys when both are lost.
  * External destinations come in BK-6, the schedule in BK-7.
  *
  * @aidlc-unit backup-admin
- * @aidlc-story US-backup-engine-key-setup, US-backup-admin-permissions, US-backup-admin-step-up-auth
+ * @aidlc-story US-backup-engine-key-setup, US-backup-engine-key-reset, US-backup-admin-permissions, US-backup-admin-step-up-auth
  * @aidlc-adr backup-admin_step-up-and-signed-download
  */
 class BackupSettings extends Component
@@ -48,6 +51,8 @@ class BackupSettings extends Component
     public string $newPassword = '';
     public string $newPasswordConfirm = '';
     public bool $useRecoveryForChange = false;
+    /** Code of the backup keys typed back to confirm their reset. */
+    public string $resetCode = '';
     /** Recovery key shown once after a change; cleared when the box is closed. */
     public ?string $shownRecoverySecret = null;
 
@@ -178,6 +183,54 @@ class BackupSettings extends Component
     }
 
     /**
+     * Both the backup password and the recovery key are lost (or the keys cannot be trusted): drop
+     * the keys and go to the first set-up. Needs the code of the keys in use + re-confirmation.
+     *
+     * @return void
+     *
+     * @aidlc-story US-backup-engine-key-reset
+     */
+    public function resetKeys(): void
+    {
+        $this->authorizeAdministrator(KeyResetService::ACTION);
+        $this->resetErrorBag('resetCode');
+        $keys = new KeyService;
+        if ($keys->isSetUp() && !$keys->isResetCode($this->resetCode)) {
+            BackupAudit::record(KeyResetService::ACTION, BackupAudit::REFUSED, ['reason' => BackupKeyError::CODE_MISMATCH]);
+            $this->resetCodeWrong();
+
+            return;
+        }
+        if (!$this->requireStepUp('resetKeys')) {
+            return;
+        }
+        try {
+            (new KeyResetService($keys))->reset($this->resetCode, (string) admin()->user()->username);
+        } catch (BackupKeyError) {
+            $this->resetCodeWrong();
+
+            return;
+        } catch (BackupRefused $e) {
+            $this->noticeSection = 'security';
+            $this->notice('admin.backup.refused.' . $e->reason, 'error');
+
+            return;
+        } catch (BackupNotSetUp) {
+            // Already reset in another tab: the backup screen shows the set-up.
+        }
+        $this->redirect(gp247_route_admin('admin.backup.archives'));
+    }
+
+    /**
+     * @return void
+     */
+    private function resetCodeWrong(): void
+    {
+        $this->resetCode = '';
+        $this->addError('resetCode', gp247_language_render('admin.backup.reset.code_wrong'));
+    }
+
+    /**
      * @param string $action Audit action.
      * @return bool Too many wrong backup passwords lately: refused (and the typed secret dropped).
      *
@@ -211,8 +264,13 @@ class BackupSettings extends Component
     {
         $this->authorizeAdministrator('settings');
 
+        $keys = new KeyService;
+
         return view('gp247-admin::backup.settings', [
-            'setUp' => (new KeyService)->isSetUp(),
+            'setUp' => $keys->isSetUp(),
+            'currentResetCode' => $keys->resetCode(),
+            'keyProblem' => $this->keyProblem($keys),
+            'finishedArchives' => $keys->isSetUp() ? KeyResetService::finishedArchives() : 0,
             'nav' => $this->nav(),
             'stepUpNeedsCode' => $this->stepUpOpen && $this->stepUpNeedsCode(),
         ])->layout('gp247-admin::layouts.admin', [
@@ -254,11 +312,29 @@ class BackupSettings extends Component
             ['key' => 'schedule', 'title' => gp247_language_render('admin.backup.schedule.title')] + $schedule,
             ['key' => 'destination', 'title' => gp247_language_render('admin.backup.offsite.title')] + $destination,
         ];
-        if ((new KeyService)->isSetUp()) {
-            $nav[] = ['key' => 'security', 'title' => gp247_language_render('admin.backup.settings.security'), 'summary' => gp247_language_render('admin.backup.settings.summary.set'), 'tone' => 'ok'];
+        $keys = new KeyService;
+        if ($keys->isSetUp()) {
+            $nav[] = ['key' => 'security', 'title' => gp247_language_render('admin.backup.settings.security'), 'summary' => gp247_language_render('admin.backup.settings.summary.set'), 'tone' => $this->keyProblem($keys) === null ? 'ok' : 'warning'];
         }
 
         return $nav;
+    }
+
+    /**
+     * Why a password change cannot help and only a reset (or the right .env) does.
+     *
+     * @param KeyService $keys
+     * @return string|null Language code of the explanation, null when the keys are fine or not set up.
+     *
+     * @aidlc-story US-backup-engine-key-reset
+     */
+    private function keyProblem(KeyService $keys): ?string
+    {
+        return match (true) {
+            $keys->problem() !== null => 'admin.backup.warning.key_ring_untrusted',
+            $keys->currentKeyIds() === null => 'admin.backup.reset.unreadable',
+            default => null,
+        };
     }
 
     /**
@@ -266,7 +342,7 @@ class BackupSettings extends Component
      */
     protected function stepUpActions(): array
     {
-        return ['changePassword', 'newRecoveryKey', 'saveGeneral'];
+        return ['changePassword', 'newRecoveryKey', 'saveGeneral', 'resetKeys'];
     }
 
     /**

@@ -29,7 +29,7 @@ final class BackupAudit
     private const CONTEXT_KEYS = ['archive_id', 'job_id', 'kind', 'level', 'groups', 'reason', 'right', 'path', 'method', 'retry_after', 'pinned', 'status', 'tables', 'actor'];
 
     /**
-     * @param string               $action  create | verify | pin | delete | download_link | download | restore_preview | restore | undo | key_setup | key_change | recovery_key | step_up | settings | denied_request…
+     * @param string               $action  create | verify | pin | delete | download_link | download | restore_preview | restore | undo | key_setup | key_change | recovery_key | key_reset | step_up | settings | denied_request…
      * @param string               $result  ok | denied | failed | refused.
      * @param array<string, mixed> $context Only CONTEXT_KEYS are kept.
      * @return void

@@ -213,8 +213,11 @@ final class PreChangeGuard
      */
     private function recent(string $reason): ?string
     {
+        // A snapshot made before a key reset opens only with the lost secrets: it saves nothing for this change.
+        $keyIds = ($this->keys ?? app(KeyService::class))->currentKeyIds();
         $id = DB::connection(GP247_DB_CONNECTION)->table(GP247_DB_PREFIX . 'backup_archive')
             ->where('reason', $reason)->where('status', Archive::STATUS_OK)
+            ->when($keyIds !== null, fn ($q) => $q->whereIn('key_id', $keyIds))
             ->where('created_at', '>=', now()->subSeconds(self::REUSE_SECONDS))
             ->orderByDesc('created_at')->value('id');
 

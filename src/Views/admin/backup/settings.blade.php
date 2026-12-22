@@ -1,9 +1,10 @@
 {{--
     Backup settings (Administrator only): switch, archives to keep, storage folder; backup password
-    change and new recovery key after a re-confirmation (the new key is shown once).
+    change and new recovery key after a re-confirmation (the new key is shown once); reset of the
+    backup keys when both are lost.
 
     @aidlc-unit backup-admin
-    @aidlc-story US-backup-engine-key-setup, US-backup-admin-step-up-auth
+    @aidlc-story US-backup-engine-key-setup, US-backup-engine-key-reset, US-backup-admin-step-up-auth
     @aidlc-adr backup-admin_step-up-and-signed-download
 
     Layout: a menu of the sections on the left (each with a short line of what is saved, amber when
@@ -11,7 +12,8 @@
 
     Variables: $setUp (bool), $stepUpNeedsCode (bool), $nav (list<array{key: string, title: string,
     summary: string, tone: string}>), $noticeSection ('general'|'security'|null — the section the
-    current notice belongs to).
+    current notice belongs to), $currentResetCode (string|null), $keyProblem (string|null — language code
+    of why the keys cannot be used), $finishedArchives (int).
 --}}
 <div class="gp247-bk-page space-y-4" data-testid="backup-settings-page"
     x-data="{ tab: 'general', keys: @js(array_column($nav, 'key')),
@@ -127,6 +129,24 @@
                     </div>
                     <p class="text-xs text-gray-500 dark:text-gray-400" style="grid-column: 1 / -1">{{ gp247_language_render('admin.backup.settings.after_change') }}</p>
                 </form>
+
+                {{-- WHY wire:ignore.self: a wrong code re-renders the page and must not fold the block again. --}}
+                <details class="mt-4 border-t border-gray-200 pt-4 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300" wire:ignore.self @if ($keyProblem) open @endif data-testid="backup-settings-reset">
+                    <summary class="cursor-pointer font-medium text-gray-700 dark:text-gray-200">{{ gp247_language_render($keyProblem ? 'admin.backup.reset.submit' : 'admin.backup.reset.title') }}</summary>
+                    <form wire:submit="resetKeys" class="mt-3 space-y-4">
+                        @if ($keyProblem)
+                            <x-gp247::alert type="warning">{{ gp247_language_render($keyProblem) }}</x-gp247::alert>
+                        @else
+                            <p>{{ gp247_language_render('admin.backup.reset.have_one') }}</p>
+                        @endif
+                        <p>{{ gp247_language_render('admin.backup.reset.effect', ['count' => $finishedArchives]) }}</p>
+                        <x-gp247::alert type="warning">{{ gp247_language_render('admin.backup.reset.gap') }}</x-gp247::alert>
+                        {{-- WHY e(): the component prints its label as HTML, and this value comes from keys that may have been tampered with. --}}
+                        <x-gp247::input type="text" name="resetCode" wire:model="resetCode" autocomplete="off"
+                            :label="gp247_language_render('admin.backup.reset.code', ['code' => e($currentResetCode)])" :error="$errors->first('resetCode')" data-testid="backup-settings-reset-code" />
+                        <x-gp247::button type="submit" variant="danger" data-testid="backup-settings-reset-submit">{{ gp247_language_render('admin.backup.reset.submit') }}</x-gp247::button>
+                    </form>
+                </details>
             @endif
         @endcomponent
     @endif
