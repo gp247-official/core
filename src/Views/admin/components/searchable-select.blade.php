@@ -61,9 +61,10 @@
 @php
     $id          = $attributes->get('id', $name ?? ('ss_' . uniqid()));
     $placeholder = $placeholder ?? gp247_language_render('admin.search');
-    // Seed value: prefer $wire when model is bound; fall back to the `value` prop.
-    // The Alpine init() re-seeds from $wire anyway, so this is only for SSR preview.
-    $seedValue   = $model ? null : $value;
+    // Initial value outside Livewire (with `model`, Alpine reads it from $wire instead).
+    // It feeds both the hidden input(s) and the Alpine state, so what is shown is what
+    // is submitted. A multiple value is re-indexed: Alpine needs a list, not an object.
+    $seedValue   = $model ? null : ($multiple ? collect($value)->values()->all() : $value);
 @endphp
 
 @assets
@@ -194,7 +195,7 @@
         // truncates the script and breaks the page.
         (function () {
             const define = () => {
-                window.Alpine.data('gp247SearchableSelect', (model, opts, multiple, ph, allowCustom, pinFirst) => ({
+                window.Alpine.data('gp247SearchableSelect', (model, opts, multiple, ph, allowCustom, pinFirst, initial = null) => ({
                 open:     false,
                 query:    '',
                 opts:     opts,
@@ -210,6 +211,12 @@
                     if (model) {
                         this._seed(this.$wire.get(model));
                         this.$wire.$watch(model, v => this._seed(v));
+                    // WHY: without this a plain form showed an empty box while still
+                    // submitting the saved value, and adding a tag dropped the saved ones.
+                    // '' means "nothing chosen" unless an option really has an empty id;
+                    // _seed() compares loosely, so '' would otherwise match the id 0.
+                    } else if (initial !== null && (initial !== '' || this.opts.some(o => o.id === ''))) {
+                        this._seed(initial);
                     }
                 },
 
@@ -419,7 +426,8 @@
             @js($multiple),
             @js($placeholder),
             @js($allowCustom),
-            @js($pinFirst)
+            @js($pinFirst),
+            @js($seedValue)
         )"
         x-bind:data-open="open || undefined"
         @click.outside="open = false"
