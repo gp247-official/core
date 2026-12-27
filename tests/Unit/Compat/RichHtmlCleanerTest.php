@@ -21,10 +21,14 @@ class RichHtmlCleanerTest extends TestCase
     }
 
     /**
-     * Tags and [attributes] a browser builds from a text, attribute values decoded.
+     * Tags and [attributes] a browser builds from a text, attribute values decoded once.
+     *
+     * WHY the renaming: browsers read &AMP; as &amp;, libxml does so only from 2.14 on. Without
+     * it the value would be decoded once or twice depending on the libxml of the machine.
      */
     private function browserView(string $printed): string
     {
+        $printed = strtr($printed, ['&AMP;' => '&amp;', '&LT;' => '&lt;', '&GT;' => '&gt;', '&QUOT;' => '&quot;']);
         $dom = new \DOMDocument();
         libxml_use_internal_errors(true);
         $dom->loadHTML('<?xml encoding="UTF-8"><body>'.$printed.'</body>');
@@ -33,7 +37,7 @@ class RichHtmlCleanerTest extends TestCase
         foreach ($dom->getElementsByTagName('*') as $element) {
             $seen .= '<'.strtolower($element->nodeName);
             foreach ($element->attributes as $attribute) {
-                $seen .= ' ['.strtolower($attribute->nodeName).']='.html_entity_decode($attribute->nodeValue, ENT_QUOTES | ENT_HTML5);
+                $seen .= ' ['.strtolower($attribute->nodeName).']='.$attribute->nodeValue;
             }
             $seen .= '>';
         }
