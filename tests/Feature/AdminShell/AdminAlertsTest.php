@@ -170,18 +170,37 @@ class AdminAlertsTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $service->criticalCount());
     }
 
-    public function test_a_check_that_throws_is_skipped_and_the_block_still_renders(): void
+    public function test_a_check_that_throws_is_shown_as_unchecked_and_never_as_passed(): void
     {
         $this->asUser(administrator: true);
         AdminAlertRegistry::register(ThrowingAlertCheck::class);
 
         $component = Livewire::withoutLazyLoading()->test(AdminAlerts::class)->assertStatus(200);
 
-        $component->assertDontSeeHtml('admin-alerts-item-test_throwing')
-            ->assertDontSeeHtml('admin-alerts-passed-test_throwing');
-        $keys = array_map(fn (AdminAlert $a) => $a->key, app(AdminAlertService::class)->results()['items']);
-        $this->assertNotContains('test_throwing', $keys);
-        $this->assertContains('app_debug', $keys);
+        $component->assertDontSeeHtml('admin-alerts-passed-test_throwing');
+        $items = array_column(array_map(fn (AdminAlert $a) => ['key' => $a->key, 'alert' => $a], app(AdminAlertService::class)->results()['items']), 'alert', 'key');
+        $this->assertSame(AdminAlert::WARNING, $items['test_throwing']->level);
+        $this->assertStringContainsString('test_throwing', $items['test_throwing']->message);
+        $this->assertArrayHasKey('app_debug', $items);
+    }
+
+    public function test_a_critical_problem_stays_when_its_check_starts_failing(): void
+    {
+        $this->asUser(administrator: true);
+        AdminAlertRegistry::register(TurnsFailingCheck::class);
+        TurnsFailingCheck::$fails = false;
+        $service = app(AdminAlertService::class);
+        $service->results();
+        $before = $service->criticalCount();
+
+        TurnsFailingCheck::$fails = true;
+        $service->refresh();
+        $items = array_filter($service->results()['items'], fn (AdminAlert $a) => $a->key === 'test_turns_failing');
+
+        $alert = reset($items);
+        $this->assertSame(AdminAlert::CRITICAL, $alert->level);
+        $this->assertStringContainsString('ZZ broken', $alert->message);
+        $this->assertSame($before, $service->criticalCount());
     }
 
     public function test_a_cached_check_is_not_evaluated_again_within_its_ttl(): void
@@ -222,6 +241,33 @@ class AdminAlertsTest extends TestCase
         sort($sorted);
 
         $this->assertSame($sorted, $weights);
+    }
+}
+
+/**
+ * Test double: a critical problem whose check stops working.
+ */
+class TurnsFailingCheck implements AdminAlertCheck
+{
+    public static bool $fails = false;
+
+    public function key(): string
+    {
+        return 'test_turns_failing';
+    }
+
+    public function ttl(): int
+    {
+        return 600;
+    }
+
+    public function evaluate(): AdminAlert
+    {
+        if (self::$fails) {
+            throw new \RuntimeException('boom');
+        }
+
+        return AdminAlert::critical($this->key(), 'ZZ broken');
     }
 }
 

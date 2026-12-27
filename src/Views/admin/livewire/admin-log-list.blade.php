@@ -12,7 +12,7 @@
     @aidlc-story US-UI-002, US-UI-007, US-admin-shell-livewire-operation-log
     @aidlc-adr ADR-002, ADR-005
 
-    Variables: $rows (AdminLog paginator), $methodColors (method => color).
+    Variables: $rows (AdminLog paginator), $methodColors (method => color), $mayDelete (administrators only).
 --}}
 <div>
     <x-gp247::list-toolbar :placeholder="$this->searchPlaceholder()" :hint="$this->searchHint()"
@@ -36,7 +36,7 @@
         @foreach ($rows as $row)
             @php($detail = $this->detail($row))
             <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/50" wire:key="log-{{ $row->id }}">
-                <td class="px-4 py-3"><x-gp247::select-check :value="$row->id" /></td>
+                <td class="px-4 py-3">@if ($mayDelete)<x-gp247::select-check :value="$row->id" />@endif</td>
                 <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-200">
                     <span class="font-medium text-gray-800 dark:text-gray-100">{{ $row->user->name ?? 'N/A' }}</span>
                     <span class="block text-xs text-gray-400">#{{ $row->user_id }}</span>
@@ -73,8 +73,10 @@
                 <td class="max-w-xs truncate px-4 py-3 text-xs text-gray-400 dark:text-gray-500" title="{{ $row->user_agent }}">{{ $row->user_agent }}</td>
                 <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-500 dark:text-gray-400">{{ $row->created_at }}</td>
                 <td class="px-4 py-3">
+                    @if ($mayDelete)
                     <x-gp247::row-actions :delete-id="$row->id"
                         :delete-confirm="gp247_language_render('action.delete_confirm')" />
+                    @endif
                 </td>
             </tr>
         @endforeach

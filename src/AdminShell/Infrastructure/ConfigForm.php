@@ -466,6 +466,18 @@ abstract class ConfigForm extends GP247AdminComponent
     }
 
     /**
+     * Keys whose value never goes to the operation log (see LivewireOperationLog).
+     *
+     * @return array<int, string>
+     */
+    protected function operationLogSecrets(): array
+    {
+        $frame = $this->configs();
+
+        return array_values(array_filter(array_keys($this->values), fn ($key) => $this->isSecretKey((string) $key, $frame)));
+    }
+
+    /**
      * Base-store rows for this group (the key frame + inheritance fallback), ordered.
      *
      * @return Collection<int, AdminConfig>

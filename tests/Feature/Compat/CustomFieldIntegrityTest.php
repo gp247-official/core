@@ -104,6 +104,24 @@ class CustomFieldIntegrityTest extends TestCase
      *
      * @return void
      */
+    public function test_an_empty_password_field_keeps_its_value_until_it_is_cleared_on_purpose(): void
+    {
+        $type = $this->entityType();
+        $relId = 'zz-rel-' . uniqid();
+        $field = $this->makeDefinition($type, 'zz_safe');
+        $field->forceFill(['option' => 'password', 'required' => 1])->save();
+        $value = fn () => AdminCustomFieldDetail::where('custom_field_id', $field->id)->where('rel_id', $relId)->value('text');
+
+        $this->assertContains('required', gp247_custom_field_validate([], $type, $relId)['fields.zz_safe']);
+        gp247_custom_field_update(['zz_safe' => '1234'], $relId, $type);
+        gp247_custom_field_update(['zz_safe' => ''], $relId, $type);
+        $this->assertSame('1234', $value());
+        $this->assertNotContains('required', gp247_custom_field_validate([], $type, $relId)['fields.zz_safe'], 'already there: may be left empty');
+
+        gp247_custom_field_update(['zz_safe' => '', 'zz_safe__clear' => 1], $relId, $type);
+        $this->assertNull($value());
+    }
+
     public function test_update_rolls_back_on_mid_write_failure(): void
     {
         $type = $this->entityType();

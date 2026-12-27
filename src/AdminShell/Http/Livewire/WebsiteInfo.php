@@ -5,12 +5,15 @@ namespace GP247\Core\AdminShell\Http\Livewire;
 use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\GP247AdminComponent;
 use GP247\Core\AdminShell\Infrastructure\HasStoreScopeUi;
+use GP247\Core\AdminShell\Support\AdminScreenAccess;
 use GP247\Core\Models\AdminLanguage;
 use GP247\Core\Models\AdminStore;
 use GP247\Core\Models\AdminStoreDescription;
 use GP247\Core\Support\PreChange\PreChange;
 use GP247\Core\Support\PreChange\PreChangeGate;
+use GP247\Core\Support\StaffHtml;
 use Illuminate\Contracts\View\View;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Website information (store_info) screen (ADR-005), the modern Livewire port of
@@ -252,6 +255,7 @@ class WebsiteInfo extends GP247AdminComponent
         $this->authorizeAction('update');
 
         $storeId = $this->storeId();
+        $this->checkStaffHtml($storeId);
         $fields = $this->writableStoreFields();
 
         $values = [];
@@ -296,6 +300,27 @@ class WebsiteInfo extends GP247AdminComponent
         }
 
         $this->notify('success', gp247_language_render('admin.setting_saved'));
+    }
+
+    /**
+     * The maintenance message is printed as HTML: staff may format it, not run code in it.
+     *
+     * @param int|string $storeId
+     * @return void
+     * @throws ValidationException Before anything is written.
+     *
+     * @aidlc-story US-CMP-staff-html-no-active-content
+     */
+    private function checkStaffHtml($storeId): void
+    {
+        $administrator = AdminScreenAccess::administrator();
+        $stored = AdminStoreDescription::where('store_id', $storeId)->get()->keyBy('lang');
+        foreach (array_keys($this->languages()) as $code) {
+            foreach (self::RICH_FIELDS as $field) {
+                $html = (string) ($this->desc[$code][$field] ?? '');
+                $this->desc[$code][$field] = StaffHtml::accept($html, (string) ($stored[$code]->{$field} ?? ''), $administrator, "desc.$code.$field");
+            }
+        }
     }
 
     /**

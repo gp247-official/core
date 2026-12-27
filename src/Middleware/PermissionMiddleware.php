@@ -165,6 +165,7 @@ class PermissionMiddleware
             GP247_ADMIN_PREFIX . '/uploads/doresize',
             GP247_ADMIN_PREFIX . '/uploads/cropimage',
             GP247_ADMIN_PREFIX . '/uploads/crop',
+            GP247_ADMIN_PREFIX . '/uploads/cropnewimage',
             GP247_ADMIN_PREFIX . '/uploads/move',
         ];
     }

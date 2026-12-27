@@ -104,6 +104,19 @@ class HasCustomFieldsTest extends TestCase
         $this->assertSame(['reading', 'coding'], $stub->customFields['hobbies']);
     }
 
+    public function test_a_stored_password_value_is_never_loaded_only_that_it_exists(): void
+    {
+        $stub = $this->stub([
+            ['code' => 'safe', 'option' => 'password', 'required' => 1],
+            ['code' => 'pin', 'option' => 'password', 'required' => 1],
+        ], ['safe' => '1234-5678']);
+        $stub->callLoad('CUS-1');
+
+        $this->assertSame(['safe' => '', 'pin' => ''], $stub->customFields);
+        $this->assertSame(['safe' => true, 'pin' => false], $stub->customFieldSaved);
+        $this->assertSame(['customFields.pin'], array_keys($stub->callRules()), 'a saved one may be left empty');
+    }
+
     public function test_load_defaults_missing_values_to_empty(): void
     {
         $stub = $this->stub([

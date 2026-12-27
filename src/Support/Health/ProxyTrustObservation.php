@@ -59,12 +59,13 @@ final class ProxyTrustObservation
             if (filter_var($peer, FILTER_VALIDATE_IP) === false) {
                 return;
             }
+            $cdn = self::cdnTakenForVisitor($request);
             $proxied = $request->headers->has('X-Forwarded-Proto')
                 || ($request->headers->has('X-Forwarded-For') && self::isInternal($peer));
             if (!$proxied) {
                 return;
             }
-            if (!self::isInternal($peer) && !self::httpsSiteServedAsHttp($request)) {
+            if ($cdn === '' && !self::isInternal($peer) && !self::httpsSiteServedAsHttp($request)) {
                 return;
             }
 
@@ -76,11 +77,12 @@ final class ProxyTrustObservation
             if ($previous !== null
                 && $previous['trusted'] === $trusted
                 && $previous['peer'] === $peer
+                && $previous['cdn'] === $cdn
                 && $now - $previous['at'] < self::REFRESH_SECONDS) {
                 return;
             }
 
-            Cache::put(self::CACHE_KEY, ['trusted' => $trusted, 'peer' => $peer, 'at' => $now], now()->addDays(self::KEEP_DAYS));
+            Cache::put(self::CACHE_KEY, ['trusted' => $trusted, 'peer' => $peer, 'cdn' => $cdn, 'at' => $now], now()->addDays(self::KEEP_DAYS));
         } catch (\Throwable $e) {
             // WHY: a broken cache store must never block an admin page.
             gp247_report('ProxyTrustObservation::record: ' . $e->getMessage());
@@ -90,7 +92,7 @@ final class ProxyTrustObservation
     /**
      * The last recorded signal, or null when none (or the stored value is unusable).
      *
-     * @return array{trusted: bool, peer: string, at: int}|null
+     * @return array{trusted: bool, peer: string, cdn: string, at: int}|null `cdn`: address of a CDN the site takes for the visitor, or ''.
      *
      * @aidlc-unit admin-shell
      * @aidlc-story US-admin-shell-system-alerts
@@ -112,7 +114,33 @@ final class ProxyTrustObservation
             return null;
         }
 
-        return ['trusted' => $value['trusted'], 'peer' => $value['peer'], 'at' => $value['at']];
+        $cdn = $value['cdn'] ?? '';
+
+        return ['trusted' => $value['trusted'], 'peer' => $value['peer'], 'cdn' => filter_var($cdn, FILTER_VALIDATE_IP) !== false ? $cdn : '', 'at' => $value['at']];
+    }
+
+    /**
+     * The address of a CDN that the site takes for its visitor: the CDN names the visitor in a
+     * header of its own, and the site sees somebody else. Happens when only the inner proxy
+     * (nginx of the host, Docker) is listed — every visitor then shares one address.
+     *
+     * @param Request $request
+     * @return string '' when there is no CDN header or both agree.
+     *
+     * @aidlc-story US-admin-shell-system-alerts
+     */
+    private static function cdnTakenForVisitor(Request $request): string
+    {
+        $seen = (string) $request->ip();
+        foreach (['CF-Connecting-IP', 'True-Client-IP', 'Fastly-Client-IP'] as $header) {
+            $visitor = trim((string) $request->headers->get($header, ''));
+            if (filter_var($visitor, FILTER_VALIDATE_IP) !== false) {
+                // An internal address is the case of a missing inner proxy, reported on its own.
+                return @inet_pton($visitor) !== @inet_pton($seen) && !self::isInternal($seen) ? $seen : '';
+            }
+        }
+
+        return '';
     }
 
     /**

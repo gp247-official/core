@@ -16,8 +16,8 @@ Route::group(['prefix' => 'auth'], function () use ($loginController) {
         $forgotController = gp247_namespace(ForgotPasswordController::class);
         $resetController = gp247_namespace(ResetPasswordController::class);
         Route::get('forgot', $forgotController . '@getForgot')->name('admin.forgot');
-        Route::post('forgot', $forgotController . '@sendRepostForgotsetLinkEmail')->name('admin.post_forgot');
+        Route::post('forgot', $forgotController . '@sendRepostForgotsetLinkEmail')->middleware('throttle:gp247-web-account')->name('admin.post_forgot');
         Route::get('password/reset/{token}', $resetController . '@formResetPassword')->name('admin.password_reset');
-        Route::post('password/reset', $resetController . '@reset')->name('admin.password_request');
+        Route::post('password/reset', $resetController . '@reset')->middleware('throttle:gp247-web-account')->name('admin.password_request');
     }
 });

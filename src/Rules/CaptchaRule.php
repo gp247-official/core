@@ -29,8 +29,16 @@ class CaptchaRule implements Rule
      */
     public function passes($attribute, $value)
     {
-        if ($this->captchaMethod) {
-            return $this->captchaMethod->validate($value);
+        if (!$this->captchaMethod) {
+            return false;
+        }
+        try {
+            return (bool) $this->captchaMethod->validate((string) $value);
+        } catch (\Throwable $e) {
+            // The captcha service could not be asked: not proven, and no error page either.
+            gp247_report('[gp247 captcha] ' . $e->getMessage());
+
+            return false;
         }
     }
 

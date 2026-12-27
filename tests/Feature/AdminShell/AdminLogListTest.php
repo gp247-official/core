@@ -14,7 +14,7 @@ use GP247\Core\Tests\TestCase;
  * deny. Read-only screen — rows expose delete only, no edit.
  *
  * @aidlc-unit admin-shell-rbac
- * @aidlc-story US-UI-002
+ * @aidlc-story US-UI-002, US-admin-shell-operation-log-administrator-only
  * @aidlc-adr ADR-001, ADR-005
  */
 class AdminLogListTest extends TestCase
@@ -61,9 +61,26 @@ class AdminLogListTest extends TestCase
             ->assertDontSee($miss->path);
     }
 
-    public function test_single_delete_removes_log(): void
+    public function test_staff_with_the_log_screen_neither_delete_rows_nor_see_what_was_typed(): void
     {
         $this->asUser(slugs: ['admin_log']);
+        $log = $this->seedLog();
+        $log->forceFill(['method' => 'LIVEWIRE', 'input' => json_encode(['method' => 'save', 'params' => ['zz-param'], 'changed' => ['form.email' => 'ann@example.test'], 'data' => ['x' => 'zz-state']])])->save();
+
+        $screen = Livewire::test(AdminLogList::class)->assertSee('save')->assertSee('form.email')
+            ->assertDontSee('ann@example.test')->assertDontSee('zz-param')->assertDontSee('zz-state')
+            ->assertDontSeeHtml("delete('" . $log->id);
+        $this->assertDenied(fn () => $screen->call('delete', $log->id));
+        $this->assertDenied(fn () => $screen->set('selected', [$log->id])->call('bulkDelete'));
+        $this->assertTrue(AdminLog::where('id', $log->id)->exists());
+
+        $this->asUser(administrator: true);
+        Livewire::test(AdminLogList::class)->assertSee('ann@example.test')->assertSee('zz-param');
+    }
+
+    public function test_single_delete_removes_log(): void
+    {
+        $this->asUser(administrator: true);
         $log = $this->seedLog();
 
         Livewire::test(AdminLogList::class)->call('delete', $log->id);

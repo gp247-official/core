@@ -4,6 +4,7 @@ namespace GP247\Core\AdminShell\Http\Livewire;
 
 use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\GP247AdminComponent;
+use GP247\Core\AdminShell\Support\AdminScreenAccess;
 use GP247\Core\Models\AdminHome;
 use Illuminate\Contracts\View\View;
 
@@ -78,14 +79,21 @@ class Dashboard extends GP247AdminComponent
      * Configured admin_home blocks (ADR-007), in sort order, each carrying a
      * Tailwind column-span class derived from its configured `size` (1-12).
      * Blocks whose view isn't registered (e.g. the shop package isn't
-     * installed) are skipped.
+     * installed) are skipped, and so are the blocks of a screen the user may not open:
+     * a package names that screen in `gp247-config.admin.home_block_screens` (view => route).
+     *
+     * @aidlc-story US-admin-shell-home-blocks-by-permission
      *
      * @return array<int, array{view: string, spanClass: string}>
      */
     private function blocks(): array
     {
+        $screens = (array) config('gp247-config.admin.home_block_screens', []);
+
         return AdminHome::getBlockHome()
             ->filter(fn ($block) => view()->exists($block->view))
+            // A block showing the data of a screen is for those who may open that screen.
+            ->filter(fn ($block) => ($route = $screens[$block->view] ?? null) === null || AdminScreenAccess::opens($route))
             ->map(fn ($block) => [
                 'view' => $block->view,
                 'spanClass' => 'xl:col-span-' . max(1, min(12, (int) $block->size)),

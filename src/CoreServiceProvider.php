@@ -271,6 +271,28 @@ class CoreServiceProvider extends ServiceProvider
         // any database exists (US-admin-shell-password-policy-audiences).
         \GP247\Core\Support\Password\PasswordPolicyRegistry::register(\GP247\Core\Support\Password\PasswordAudience::admin());
 
+        // Photos put on the site keep no place, device or date (US-CMP-uploaded-image-no-location).
+        \Illuminate\Support\Facades\Event::listen(\UniSharp\LaravelFilemanager\Events\ImageWasUploaded::class,
+            static fn ($event) => \GP247\Core\Support\ImageMetadata::strip((string) $event->path()));
+
+        // The mail server of a store other than the root one must be outside this network. The name is
+        // looked up here, when a mail really leaves, not on every page.
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, static function () {
+            $host = (string) config('mail.mailers.smtp.host');
+            if (config('gp247-config.mail.store_smtp') && config('mail.default') === 'smtp' && \GP247\Core\Mail\SmtpHostGuard::internal($host, true)) {
+                gp247_report('[gp247 mail] Not sent: the mail server of this store points to an internal address (' . $host . ').');
+
+                return false;
+            }
+        });
+
+        // Remember which password a web session signed in with (US-CMP-password-change-ends-sessions).
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, static function ($event): void {
+            if (in_array($event->guard, ['admin', 'customer'], true)) {
+                \GP247\Core\Support\PasswordSession::mark($event->guard, $event->user);
+            }
+        });
+
         // Failed sign-ins of every auth guard (admin, storefront, API, plugins) reach one
         // listener; the recorder keeps only the groups the owner chose and never the
         // password (US-admin-shell-login-failure-log). Recording errors never reach a sign-in.
@@ -779,7 +801,8 @@ class CoreServiceProvider extends ServiceProvider
             // Default use smtp mode for supplier if use multi-store — but only when that
             // store actually has an SMTP host configured. WHY: forcing smtp with an empty
             // host silently breaks all mail for un-configured child stores (RISK-TECH-mail-multistore-forced-smtp).
-            ($storeId != GP247_STORE_ID_ROOT && (gp247_store_check_multi_partner_installed() ||  gp247_store_check_multi_store_installed()) && gp247_config('smtp_host'))
+            ($storeId != GP247_STORE_ID_ROOT && (gp247_store_check_multi_partner_installed() ||  gp247_store_check_multi_store_installed()) && gp247_config('smtp_host')
+                && !\GP247\Core\Mail\SmtpHostGuard::internal((string) gp247_config('smtp_host')))
             ||
             // Use smtp config from admin if root domain have smtp_mode enable
             ($storeId == GP247_STORE_ID_ROOT && gp247_config_global('smtp_mode'))
@@ -802,6 +825,10 @@ class CoreServiceProvider extends ServiceProvider
             config(['mail.mailers.smtp.host'       => $smtpHost]);
             config(['mail.mailers.smtp.port'       => $smtpPort]);
             config(['mail.mailers.smtp.encryption' => $smtpSecurity]);
+            // WHY: without it "TLS" only means "if the server offers it", and whoever sits on the
+            // network path can hide the offer and read the password (US-CMP-mail-delivery-hardening).
+            config(['mail.mailers.smtp.require_tls' => $smtpSecurity === 'tls']);
+            config(['gp247-config.mail.store_smtp' => $storeId != GP247_STORE_ID_ROOT]);
             config(['mail.mailers.smtp.username'   => $smtpUser]);
             config(['mail.mailers.smtp.password'   => $smtpPassword]);
             // WHY: use `?:` not `??` — gp247_config returns an empty string (not null) for
@@ -929,6 +956,24 @@ class CoreServiceProvider extends ServiceProvider
             $max = max(1, (int) ($parts[0] ?? 5));
             $minutes = max(1, (int) ($parts[1] ?? 1));
             return \Illuminate\Cache\RateLimiting\Limit::perMinutes($minutes, $max)->by('account|' . $request->ip());
+        });
+        // The same limit for the web forms (sign-up, forgot / reset / change password, verification
+        // mail). WHY per form: a mistake on one must not use up the attempts of another.
+        \Illuminate\Support\Facades\RateLimiter::for('gp247-web-account', function (Request $request) {
+            [$max, $minutes] = array_map('intval', explode(',', config('gp247-config.api.throttle.account', '5,1') . ',1'));
+
+            return \Illuminate\Cache\RateLimiting\Limit::perMinutes(max(1, $minutes), max(1, $max))
+                ->by('web-account|' . $request->route()?->getName() . '|' . $request->ip())
+                ->response(function (Request $request, array $headers) {
+                    $message = gp247_language_quickly('admin.account_too_many_requests', 'Too many requests. Please try again in a minute.');
+                    if ($request->expectsJson()) {
+                        return response()->json(['message' => $message], 429, $headers);
+                    }
+
+                    return back()->withInput($request->only('email'))
+                        ->with($request->has('email') ? [] : ['error' => $message])
+                        ->withErrors($request->has('email') ? ['email' => $message] : []);
+                });
         });
         // WHY per account, not IP: a sync tool behind one IP (or several tools sharing a NAT)
         // must not starve other accounts; reads stay on the shared limiter (US-api-sync-write-throttle).

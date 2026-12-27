@@ -124,16 +124,20 @@
                 <div class="flex items-center justify-between border-b border-gray-100 px-4 py-2.5 dark:border-gray-700">
                     <span class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ gp247_language_render('admin.notice.title') }}</span>
                     @if ($noticeList->count())
-                        <a href="{{ gp247_route_admin('admin_notice.mark_read') }}"
-                            class="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">{{ gp247_language_render('admin.notice.mark_read') }}</a>
+                        <form method="POST" action="{{ gp247_route_admin('admin_notice.mark_read') }}">
+                            @csrf
+                            <button type="submit" class="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400">{{ gp247_language_render('admin.notice.mark_read') }}</button>
+                        </form>
                     @endif
                 </div>
 
                 @if ($noticeList->count())
                     <div class="max-h-80 divide-y divide-gray-100 overflow-y-auto dark:divide-gray-700">
                         @foreach ($noticeList as $notice)
-                            <a href="{{ gp247_route_admin('admin_notice.url', ['type' => $notice->type, 'typeId' => $notice->type_id]) }}"
-                                class="flex gap-3 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-700/50 {{ $notice->status ? '' : 'bg-blue-50/60 dark:bg-blue-900/10' }}">
+                            <form method="POST" action="{{ gp247_route_admin('admin_notice.url', ['type' => $notice->type, 'typeId' => $notice->type_id]) }}">
+                                @csrf
+                            <button type="submit"
+                                class="flex w-full gap-3 px-4 py-3 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/50 {{ $notice->status ? '' : 'bg-blue-50/60 dark:bg-blue-900/10' }}">
                                 <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300">
                                     @if (in_array($notice->type, ['gp247_order_created', 'gp247_order_success', 'gp247_order_update_status']))
                                         <i class="fas fa-cart-plus"></i>
@@ -147,7 +151,8 @@
                                     <span class="block text-gray-700 dark:text-gray-200">{{ gp247_content_render($notice->content) }}</span>
                                     <span class="mt-0.5 block text-xs text-gray-400 dark:text-gray-500">[{{ $notice->admin->name ?? $notice->admin_id }}] {{ gp247_datetime_to_date($notice->created_at, 'Y-m-d H:i:s') }}</span>
                                 </span>
-                            </a>
+                            </button>
+                            </form>
                         @endforeach
                     </div>
                     @php

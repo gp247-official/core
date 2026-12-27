@@ -5,6 +5,7 @@ namespace GP247\Core\AdminShell\Support;
 use GP247\Core\AdminShell\Infrastructure\GP247AdminComponent;
 use GP247\Core\Middleware\LogOperation;
 use GP247\Core\Models\AdminLog;
+use Illuminate\Database\Events\QueryExecuted;
 use Livewire\ComponentHook;
 use Livewire\Drawer\Utils;
 use Symfony\Component\HttpFoundation\File\UploadedFile as SymfonyUploadedFile;
@@ -58,6 +59,24 @@ class LivewireOperationLog extends ComponentHook
      */
     protected array $changed = [];
 
+    /** @var string Method column value of a field saved the moment it changed. */
+    private const SET = '$set';
+
+    /** @var int Write statements seen so far in this process. */
+    private static int $writes = 0;
+
+    /** @var array<int, string> Fields edited in this request, not looked at yet. */
+    private array $edited = [];
+
+    /** @var int The value of $writes before the first of them. */
+    private int $writesSeen = 0;
+
+    /** @var object|null Event dispatcher the counter listens on. */
+    private static ?object $watching = null;
+
+    /** @var array<int, string> Lower-cased field names this screen declares as secret. */
+    private array $secrets = [];
+
     /**
      * Livewire `update` hook: remember what the admin edited before the action.
      *
@@ -69,8 +88,65 @@ class LivewireOperationLog extends ComponentHook
     public function update($propertyName, $fullPath, $newValue)
     {
         $this->changed[(string) $fullPath] = $newValue;
+        if ($this->edited === [] && $this->shouldLog(self::SET)) {
+            $this->writesSeen = self::watchedWrites();
+        }
+        $this->edited[] = (string) $fullPath;
 
         return null;
+    }
+
+    /**
+     * Livewire `dehydrate` hook: the end of a request that ran no action.
+     *
+     * @param mixed $context
+     * @return void
+     */
+    public function dehydrate($context)
+    {
+        $this->recordInstantSave();
+    }
+
+    /**
+     * Write a row for fields the screen saved the moment they changed. Called once the edits of
+     * a request are in and before its first action.
+     *
+     * WHY look at the writes: such a switch runs no action, only an update, and an ordinary field
+     * typed into a form must not fill the log.
+     *
+     * @return void
+     *
+     * @aidlc-story US-admin-shell-operation-log-administrator-only
+     */
+    private function recordInstantSave(): void
+    {
+        $edited = $this->edited;
+        $this->edited = [];
+        if ($edited !== [] && $this->shouldLog(self::SET) && self::watchedWrites() > $this->writesSeen) {
+            $this->record(self::SET, $edited);
+        }
+    }
+
+    /**
+     * Number of write statements sent to the site's own tables since the first call (the log
+     * itself apart).
+     *
+     * @return int
+     */
+    private static function watchedWrites(): int
+    {
+        $events = app('events');
+        if (self::$watching !== $events) {
+            self::$watching = $events;
+            $events->listen(QueryExecuted::class, static function (QueryExecuted $query): void {
+                if (preg_match('/^\s*(insert|update|delete|replace)\b/i', $query->sql) === 1
+                    && str_contains($query->sql, GP247_DB_PREFIX) && !str_contains($query->sql, GP247_DB_PREFIX . 'admin_log')) {
+                    self::$writes++;
+                }
+            });
+        }
+
+        return self::$writes;
     }
 
     /**
@@ -85,7 +161,10 @@ class LivewireOperationLog extends ComponentHook
      */
     public function call($method, $params, $returnEarly, $metadata, $componentContext)
     {
-        if (!$this->shouldLog((string) $method)) {
+        $this->recordInstantSave();
+        // `$wire.$set()` (the text editor leaving focus) is an edit, not an action; it is logged
+        // above when it saved something.
+        if ($method === self::SET || !$this->shouldLog((string) $method)) {
             return null;
         }
 
@@ -176,6 +255,7 @@ class LivewireOperationLog extends ComponentHook
     {
         try {
             $except = LogOperation::exceptKeys();
+            $this->secrets = $this->declaredSecrets();
             $hidden = $this->component instanceof \GP247\Core\AdminShell\Domain\HidesFromOperationLog
                 ? array_flip($this->component->operationLogHidden()) : [];
             $input = [
@@ -268,6 +348,9 @@ class LivewireOperationLog extends ComponentHook
     protected function isSecretKey(string $key, array $needles): bool
     {
         $lower = strtolower($key);
+        if (array_intersect(explode('.', $lower), $this->secrets) !== []) {
+            return true;
+        }
         foreach ($needles as $needle) {
             if (str_contains($lower, $needle)) {
                 return true;
@@ -275,6 +358,25 @@ class LivewireOperationLog extends ComponentHook
         }
 
         return false;
+    }
+
+    /**
+     * Secret fields only the screen knows by their settings, whatever they are called: a config key
+     * shown as a password or stored encrypted, a custom field of the password type.
+     *
+     * @return array<int, string>
+     *
+     * @aidlc-story US-admin-shell-operation-log-administrator-only
+     */
+    private function declaredSecrets(): array
+    {
+        if (!method_exists($this->component, 'operationLogSecrets')) {
+            return [];
+        }
+        // WHY bound: the method is protected, so the browser cannot call it as an action.
+        $names = (fn () => $this->operationLogSecrets())->call($this->component);
+
+        return array_map(static fn ($name) => strtolower((string) $name), $names);
     }
 
     /**

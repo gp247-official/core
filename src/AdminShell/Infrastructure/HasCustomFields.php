@@ -26,6 +26,13 @@ trait HasCustomFields
     public array $customFields = [];
 
     /**
+     * @var array<string, bool> Password fields the record already has a value for. The value itself
+     *      stays on the server: the form shows "saved", empty keeps it, `<code>__clear` removes it.
+     */
+    #[\Livewire\Attributes\Locked]
+    public array $customFieldSaved = [];
+
+    /**
      * @return string The entity type the custom fields belong to (e.g. "shop_customer").
      */
     abstract protected function customFieldType(): string;
@@ -53,6 +60,7 @@ trait HasCustomFields
     protected function initCustomFields(): void
     {
         $this->customFields = [];
+        $this->customFieldSaved = [];
         foreach ($this->customFieldDefs() as $field) {
             $this->customFields[$field->code] = $this->isCheckbox($field) ? [] : '';
         }
@@ -69,8 +77,13 @@ trait HasCustomFields
         $values = $this->customFieldValues($relId);
 
         $this->customFields = [];
+        $this->customFieldSaved = [];
         foreach ($this->customFieldDefs() as $field) {
             $raw = $values[$field->code] ?? '';
+            if ($this->isPassword($field)) {
+                $this->customFieldSaved[$field->code] = (string) $raw !== '';
+                $raw = '';
+            }
             $this->customFields[$field->code] = $this->isCheckbox($field)
                 ? ($raw === '' ? [] : explode(',', (string) $raw))
                 : (string) $raw;
@@ -88,7 +101,7 @@ trait HasCustomFields
     {
         $rules = [];
         foreach ($this->customFieldDefs() as $field) {
-            if (!empty($field->required)) {
+            if (!empty($field->required) && empty($this->customFieldSaved[$field->code])) {
                 $rules['customFields.' . $field->code] = ['required'];
             }
         }
@@ -127,6 +140,32 @@ trait HasCustomFields
             ->where($prefix . 'admin_custom_field.type', $this->customFieldType())
             ->pluck($prefix . 'admin_custom_field_detail.text', $prefix . 'admin_custom_field.code')
             ->toArray();
+    }
+
+    /**
+     * Password fields never reach the operation log (see LivewireOperationLog).
+     *
+     * @return array<int, string>
+     */
+    protected function operationLogSecrets(): array
+    {
+        $codes = [];
+        foreach ($this->customFieldDefs() as $field) {
+            if ($this->isPassword($field)) {
+                $codes[] = (string) $field->code;
+            }
+        }
+
+        return $codes;
+    }
+
+    /**
+     * @param mixed $field
+     * @return bool
+     */
+    private function isPassword($field): bool
+    {
+        return ($field->option ?? '') === 'password';
     }
 
     /**

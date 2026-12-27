@@ -61,7 +61,9 @@ if (!function_exists('gp247_custom_field_update') && !in_array('gp247_custom_fie
      * Save the custom-field values of one record.
      *
      * Writes the ACTIVE fields found in $fields and nothing else: a field that is switched off,
-     * or simply not sent, keeps its value. An empty value ('' or []) removes the stored one.
+     * or simply not sent, keeps its value. An empty value ('' or []) removes the stored one —
+     * except for a password field, whose stored value is never shown: there empty means "keep",
+     * and `<code>__clear` => 1 removes it.
      *
      * @param array<string, mixed> $fields Field code => value (array for a checkbox group).
      * @param string               $itemId Record the values belong to.
@@ -81,7 +83,9 @@ if (!function_exists('gp247_custom_field_update') && !in_array('gp247_custom_fie
         // must leave the previous one (RISK-TECH-custom-field-write-atomicity).
         DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($fields, $itemId, $type) {
             $definitions = AdminCustomField::where('type', $type)->where('status', 1)
-                ->whereIn('code', array_map('strval', array_keys($fields)))->get();
+                ->whereIn('code', array_map('strval', array_keys($fields)))->get()
+                ->reject(fn ($field) => $field->option === 'password' && (string) (is_scalar($fields[$field->code] ?? '') ? $fields[$field->code] ?? '' : '') === ''
+                    && empty($fields[$field->code . '__clear']));
             AdminCustomFieldDetail::where('rel_id', $itemId)->whereIn('custom_field_id', $definitions->pluck('id'))->delete();
 
             foreach ($definitions as $field) {
@@ -187,18 +191,23 @@ if (!function_exists('gp247_custom_field_validate') && !in_array('gp247_custom_f
      *
      * @param  array  $arrValidation  Existing Laravel rules to merge into.
      * @param  string $type           Prefixed entity table name (e.g. shop_customer).
+     * @param  string|null $relId     Record being edited: a required password field it already has may be left empty.
      * @return array
      *
      * @aidlc-unit compat-foundation
      * @aidlc-story US-CMP-custom-field-hardening
      * @aidlc-adr ADR-compat-foundation-custom-field-integrity
      */
-    function gp247_custom_field_validate(array $arrValidation, string $type)
+    function gp247_custom_field_validate(array $arrValidation, string $type, ?string $relId = null)
     {
         //Custom fields
         $customFields = gp247_custom_field_list($type);
         if ($customFields) {
             foreach ($customFields as $field) {
+                if ($relId !== null && $field->option === 'password' && (int) $field->required === 1
+                    && AdminCustomFieldDetail::where('custom_field_id', $field->id)->where('rel_id', $relId)->exists()) {
+                    $field->required = 0;
+                }
                 foreach (gp247_custom_field_rules($field) as $suffix => $rules) {
                     $arrValidation['fields.'.$field->code.$suffix] = $rules;
                 }

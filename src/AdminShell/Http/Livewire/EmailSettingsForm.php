@@ -4,6 +4,7 @@ namespace GP247\Core\AdminShell\Http\Livewire;
 
 use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\StoreConfigForm;
+use GP247\Core\Mail\SmtpHostGuard;
 use GP247\Core\Models\AdminConfig;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
@@ -248,6 +249,25 @@ class EmailSettingsForm extends StoreConfigForm
     }
 
     /**
+     * A store other than the root one cannot use a mail server inside this server's network.
+     *
+     * @return void
+     * @throws ValidationException
+     *
+     * @aidlc-story US-CMP-store-smtp-public-host
+     */
+    private function refuseInternalServer(): void
+    {
+        if (!$this->isSubStoreScope() || !SmtpHostGuard::internal((string) ($this->values['smtp_host'] ?? ''), true)) {
+            return;
+        }
+        $message = gp247_language_quickly('admin.smtp_host_internal', 'A store cannot use a mail server inside the internal network. Enter the address of a public mail server, or leave it empty to use the site mail.');
+        $this->notify('error', $message);
+
+        throw ValidationException::withMessages(['values.smtp_host' => $message]);
+    }
+
+    /**
      * Persist the whole form on explicit Save: the global smtp_mode flag plus the
      * store-scoped email_action_* / smtp_* keys handled by the parent. No field
      * persists on change — the Save button is the single commit point, matching the
@@ -260,6 +280,7 @@ class EmailSettingsForm extends StoreConfigForm
     {
         // Authorize before the first write so an unauthorized Save persists nothing.
         $this->authorizeAction('update');
+        $this->refuseInternalServer();
         $this->requirePasswordForNewServer();
 
         // smtp_mode is a single GLOBAL switch ("does this site use SMTP at all?")

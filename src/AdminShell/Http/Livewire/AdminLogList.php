@@ -2,6 +2,7 @@
 
 namespace GP247\Core\AdminShell\Http\Livewire;
 
+use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\DataTableComponent;
 use GP247\Core\AdminShell\Support\LivewireOperationLog;
 use GP247\Core\Models\AdminLog;
@@ -20,6 +21,18 @@ class AdminLogList extends DataTableComponent
     protected ?string $permission = 'admin_log';
 
     protected ?string $titleKey = 'admin.log.list';
+
+    /**
+     * Deleting rows would let staff remove the traces of their own actions.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-admin-shell-operation-log-administrator-only
+     */
+    protected function writesRequireAdministrator(): bool
+    {
+        return true;
+    }
 
     /**
      * @return AdminLog
@@ -101,7 +114,15 @@ class AdminLogList extends DataTableComponent
      */
     protected function viewData(): array
     {
-        return ['methodColors' => AdminLog::$methodColors];
+        return ['methodColors' => AdminLog::$methodColors, 'mayDelete' => $this->isAdministrator()];
+    }
+
+    /**
+     * @return bool
+     */
+    private function isAdministrator(): bool
+    {
+        return app(AdminUserContract::class)->isAdministrator();
     }
 
     /**
@@ -113,6 +134,9 @@ class AdminLogList extends DataTableComponent
      *   fields = the properties changed in that request, params = its arguments.
      * - Classic POST/PUT/DELETE rows: fields = the top-level input keys.
      * - GET rows carry no input and show nothing.
+     *
+     * What was typed (names, addresses, e-mails of customers, also of erased ones) is shown to
+     * administrators only; everybody else sees the action and the names of the fields.
      *
      * Input logged before core 3.12 was HTML-escaped by gp247_clean(), hence the decode first.
      *
@@ -145,6 +169,10 @@ class AdminLogList extends DataTableComponent
             if ($input === []) {
                 return $empty;
             }
+        }
+
+        if (!$this->isAdministrator()) {
+            return ['action' => $action, 'fields' => $fields, 'params' => [], 'full' => null];
         }
 
         return [

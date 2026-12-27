@@ -166,7 +166,7 @@ class AdminConfig extends Model
         // WHY: GLOBAL-only, same reason as getPluginCode (per-store rows must not shadow).
         $query =  self::where('group', 'Plugins')
         ->where('store_id', (string) GP247_STORE_ID_GLOBAL)
-        ->where('code', 'like', '%Captcha')
+        // WHY the key only: `code` is the group a plugin files itself under (Security, …), not its kind.
         ->where('key', 'like', '%Captcha');
         if ($onlyActive) {
             $query = $query->where('value', 1);

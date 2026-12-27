@@ -175,6 +175,11 @@
                     @endforeach
                 </tbody>
             </table>
+            <p x-show="$wire.values.smtp_user && ! $wire.values.smtp_security" x-cloak data-testid="email-settings-plain-warning"
+                class="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                <i class="fas fa-exclamation-triangle"></i>
+                {{ gp247_language_quickly('admin.smtp_plain_warning', 'The password may travel unencrypted. Choose TLS or SSL, unless the mail server runs on this machine.') }}
+            </p>
         </x-gp247::card>
     </div>
 </div>
@@ -183,6 +188,9 @@
      buffer (config-field uses wire:model, not .live) and only written on click, so
      nothing hits the DB by accident (ADR-005 amended 2026-09-05). The "Use SMTP"
      toggle above persists immediately on its own (deliberate single control). --}}
+@error('values.smtp_host')
+    <p class="mt-4 text-sm text-red-600 dark:text-red-400" data-testid="email-settings-host-error">{{ $message }}</p>
+@enderror
 @error('values.smtp_password')
     <p class="mt-4 text-sm text-red-600 dark:text-red-400" data-testid="email-settings-password-error">{{ $message }}</p>
 @enderror

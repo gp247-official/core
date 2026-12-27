@@ -142,4 +142,23 @@ class ResetPasswordController extends RootAdminController
     {
         return Auth::guard('admin');
     }
+
+    /**
+     * One answer for a wrong link and for an address without an account.
+     *
+     * @param Request $request
+     * @param string  $response
+     * @return mixed
+     *
+     * @aidlc-story US-CMP-account-probe-protection
+     */
+    protected function sendResetFailedResponse(Request $request, $response)
+    {
+        $message = trans(Password::INVALID_TOKEN);
+        if ($request->wantsJson()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['email' => [$message]]);
+        }
+
+        return redirect()->back()->withInput($request->only('email'))->withErrors(['email' => $message]);
+    }
 }

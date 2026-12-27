@@ -92,6 +92,15 @@ class TrustedProxiesCheck implements AdminAlertCheck
     private function untrustedHop(array $entries): ?AdminAlert
     {
         $signal = ProxyTrustObservation::latest();
+        if ($signal !== null && $signal['cdn'] !== '' && !($entries !== [] && IpUtils::checkIp($signal['cdn'], $entries))) {
+            return AdminAlert::warning(
+                $this->key(),
+                HealthText::t('admin.alerts.trusted_proxies_cdn_as_visitor'),
+                'admin request at ' . gmdate('Y-m-d\TH:i:s\Z', $signal['at']) . ' came through a CDN and the site took ' . $signal['cdn']
+                    . ' for the visitor - every visitor behind it shares one address (sign-in limits, logs, IP blocks); add the published IP ranges of your CDN to TRUSTED_PROXIES',
+                docUrl: HealthText::doc('security-production-config'),
+            );
+        }
         if ($signal === null || $signal['trusted'] || ($entries !== [] && IpUtils::checkIp($signal['peer'], $entries))) {
             return null;
         }

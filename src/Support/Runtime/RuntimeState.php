@@ -34,6 +34,8 @@ final class RuntimeState
         'mail.mailers.smtp.host',
         'mail.mailers.smtp.port',
         'mail.mailers.smtp.encryption',
+        'mail.mailers.smtp.require_tls',
+        'gp247-config.mail.store_smtp',
         'mail.mailers.smtp.username',
         'mail.mailers.smtp.password',
         'mail.from.address',

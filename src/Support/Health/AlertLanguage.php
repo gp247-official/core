@@ -72,6 +72,16 @@ final class AlertLanguage
                 'vi' => 'Trang quản trị đi qua một proxy chưa khai trong TRUSTED_PROXIES — link sinh ra là http:// (trình duyệt chặn thao tác quản trị vì mixed content) và mọi khách hiện cùng IP của proxy đó.',
                 'ja' => '管理画面へのアクセスが TRUSTED_PROXIES に未登録のプロキシを経由しています。リンクが http:// になり（ブラウザが混在コンテンツとして管理操作をブロック）、すべての訪問者がそのプロキシの IP として記録されます。',
             ],
+            'admin.alerts.trusted_proxies_cdn_as_visitor' => [
+                'en' => 'The site takes your CDN for the visitor — everybody behind it shares one IP address, so sign-in limits, logs and IP rules hit the wrong people. Add the IP ranges of the CDN to TRUSTED_PROXIES.',
+                'vi' => 'Site đang nhầm CDN là khách — mọi người đi qua CDN chung một địa chỉ IP, nên giới hạn đăng nhập, nhật ký và luật chặn IP áp sai người. Hãy thêm dải IP của CDN vào TRUSTED_PROXIES.',
+                'ja' => 'サイトが CDN を訪問者とみなしています。CDN を経由する全員が同じ IP アドレスになるため、ログイン制限、ログ、IP ルールが誤った相手に適用されます。CDN の IP 範囲を TRUSTED_PROXIES に追加してください。',
+            ],
+            'admin.alerts.unchecked' => [
+                'en' => 'This could not be checked just now (:check). See the log.',
+                'vi' => 'Chưa kiểm được mục này (:check). Xem nhật ký lỗi.',
+                'ja' => '現在この項目（:check）を確認できません。ログをご確認ください。',
+            ],
             'admin.alerts.cache_store_volatile' => [
                 'en' => 'The cache keeps nothing between requests — sign-in limits, locks and confirmation codes stop working.',
                 'vi' => 'Bộ nhớ cache không giữ gì giữa các request — giới hạn đăng nhập, khoá chống chạy trùng và mã xác nhận không còn tác dụng.',

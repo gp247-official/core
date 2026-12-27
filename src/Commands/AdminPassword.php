@@ -100,7 +100,7 @@ class AdminPassword extends GP247Command
      */
     private function confirmed(string $username): bool
     {
-        $this->warn('This signs "' . $username . '" out of every API client, MCP token and remembered browser.');
+        $this->warn('This signs "' . $username . '" out of every browser, API client and MCP token.');
 
         return $this->confirm('Reset the password of ' . $username . '?', false);
     }

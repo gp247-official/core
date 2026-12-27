@@ -151,6 +151,7 @@
                             </div>
                             <x-gp247::rich-editor
                                 :model="'desc.' . $code . '.maintain_content'"
+                                :error="$errors->first('desc.' . $code . '.maintain_content')"
                                 :label="gp247_language_render('admin.maintain.description')" />
                             <div class="space-y-1">
                                 <label class="flex items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-gray-200">

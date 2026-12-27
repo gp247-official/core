@@ -4,6 +4,7 @@ namespace GP247\Core\Middleware;
 
 use Closure;
 use GP247\Core\Support\Health\ProxyTrustObservation;
+use GP247\Core\Support\PasswordSession;
 use Illuminate\Support\Facades\Auth;
 
 class Authenticate
@@ -30,6 +31,11 @@ class Authenticate
             Auth::guard('admin')->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+
+            return redirect()->guest($redirectTo);
+        }
+        if (PasswordSession::ended('admin', $request)) {
+            PasswordSession::close('admin', $request);
 
             return redirect()->guest($redirectTo);
         }

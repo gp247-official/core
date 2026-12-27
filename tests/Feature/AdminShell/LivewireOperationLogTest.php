@@ -59,6 +59,30 @@ class LivewireOperationLogTest extends TestCase
         $this->assertSame(OperationLogProbe::class, $input['class']);
     }
 
+    public function test_a_switch_saved_the_moment_it_is_clicked_is_logged_once(): void
+    {
+        $this->signInRealAdmin();
+        $before = AdminLog::count();
+
+        Livewire::test(InstantSaveProbe::class)->set('note', 'typed')->set('active', true)->set('other', 'typed too');
+
+        $this->assertSame($before + 1, AdminLog::count(), 'only the field that was saved');
+        $input = json_decode(AdminLog::orderByDesc('id')->first()->input, true);
+        $this->assertSame(['$set', ['active']], [$input['method'], $input['params']]);
+        $this->assertTrue($input['changed']['active']);
+    }
+
+    public function test_a_secret_with_an_ordinary_name_stays_out_when_the_screen_declares_it(): void
+    {
+        $this->signInRealAdmin();
+
+        Livewire::test(InstantSaveProbe::class)->set('values.access_key', 'hunter2')->set('note', 'kept')->call('save');
+
+        $raw = AdminLog::orderByDesc('id')->first()->input;
+        $this->assertStringNotContainsString('hunter2', $raw);
+        $this->assertStringContainsString('kept', $raw);
+    }
+
     public function test_reads_and_livewire_plumbing_are_not_operations(): void
     {
         $this->signInRealAdmin();
@@ -137,7 +161,7 @@ class LivewireOperationLogTest extends TestCase
     public function test_the_log_list_shows_what_each_row_did_not_only_where(): void
     {
         $this->signInRealAdmin();
-        $this->asUser(slugs: ['admin_log']);
+        $this->asUser(administrator: true);
         $base = ['user_id' => 'AU-AAAAA', 'ip' => '127.0.0.1', 'user_agent' => 'probe'];
         $lw = AdminLog::create($base + ['path' => 'gp247_admin/MultiVendor/plan', 'method' => LivewireOperationLog::METHOD,
             'input' => json_encode(['component' => 'vendor-plan-manager', 'class' => 'X', 'method' => 'save', 'params' => ['default'], 'changed' => ['form.name' => 'Gói mặc định', 'form.fee_amount' => '5'], 'data' => ['editId' => 'default']])]);
@@ -263,6 +287,42 @@ class OperationLogProbe extends GP247AdminComponent
     public function render()
     {
         return '<div>probe {{ $note === "" ? "" : "noted" }}</div>';
+    }
+}
+
+/**
+ * A screen that saves a switch at once and holds a secret under an ordinary name.
+ */
+class InstantSaveProbe extends GP247AdminComponent
+{
+    protected ?string $permission = 'admin_log';
+
+    public string $note = '';
+
+    public bool $active = false;
+
+    public string $other = '';
+
+    /** @var array<string, string> */
+    public array $values = ['access_key' => ''];
+
+    public function updatedActive(): void
+    {
+        \GP247\Core\Models\AdminConfig::where('key', 'zz_none')->update(['value' => '1']);
+    }
+
+    public function save(): void
+    {
+    }
+
+    protected function operationLogSecrets(): array
+    {
+        return ['access_key'];
+    }
+
+    public function render()
+    {
+        return '<div>instant</div>';
     }
 }
 

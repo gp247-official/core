@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Cache;
  * site's weak spots is sensitive — NFR-SEC-admin-alert-administrator-only).
  * Each check result is cached for its own ttl; the header count reads the
  * cache only so ordinary admin pages never run a check
- * (NFR-PERF-admin-alert-non-blocking). A check that throws is skipped and
- * reported, never shown as passed.
+ * (NFR-PERF-admin-alert-non-blocking). A check that throws is reported
+ * and shown as "could not be checked", never as passed; a problem it found before stays.
  *
  * @aidlc-unit admin-shell
  * @aidlc-story US-admin-shell-system-alerts
@@ -24,6 +24,12 @@ use Illuminate\Support\Facades\Cache;
 class AdminAlertService
 {
     private const PREFIX = 'gp247_admin_alert';
+
+    /** Days the last answer of a check is kept for when the check fails. */
+    private const KEEP_DAYS = 30;
+
+    /** Seconds before a failed check is tried again. */
+    private const RETRY_SECONDS = 300;
 
     /**
      * Whether the current admin may see alerts (Administrator role only).
@@ -57,9 +63,6 @@ class AdminAlertService
         $version = $this->version();
         foreach (AdminAlertRegistry::all() as $key => $class) {
             $entry = $this->cachedOrEvaluate($key, $class, $version);
-            if ($entry === null) {
-                continue;
-            }
             $checkedAt = $checkedAt === null ? $entry['at'] : min($checkedAt, $entry['at']);
             $items[] = ['alert' => $entry['alert'], 'position' => $position++];
         }
@@ -111,9 +114,9 @@ class AdminAlertService
      * @param string                        $key
      * @param class-string<AdminAlertCheck> $class
      * @param int                           $version Cache generation (bumped by refresh()).
-     * @return array{at: int, alert: AdminAlert}|null Null when the check failed.
+     * @return array{at: int, alert: AdminAlert}
      */
-    private function cachedOrEvaluate(string $key, string $class, int $version): ?array
+    private function cachedOrEvaluate(string $key, string $class, int $version): array
     {
         $cached = Cache::get($this->resultKey($key, $version));
         if (is_array($cached) && isset($cached['at'], $cached['alert'])) {
@@ -132,14 +135,58 @@ class AdminAlertService
         } catch (\Throwable $e) {
             $this->report('[gp247 alerts] check "' . $key . '" failed: ' . $e->getMessage());
 
-            return null;
+            return $this->unchecked($key, $version);
         }
 
         $at = now()->getTimestamp();
+        // WHY a copy without the short ttl: what the check said last still stands when it fails.
+        Cache::put($this->lastKey($key), ['at' => $at, 'alert' => $alert->toArray()], now()->addDays(self::KEEP_DAYS));
         Cache::put($this->resultKey($key, $version), ['at' => $at, 'alert' => $alert->toArray()], $ttl);
         Cache::put($this->levelKey($key, $version), $alert->level, $ttl);
 
         return ['at' => $at, 'alert' => $alert];
+    }
+
+    /**
+     * A check that failed: its last known problem stays (a critical one keeps the header count
+     * red), otherwise a line says it could not be checked. Never shown as passed.
+     *
+     * @param string $key
+     * @param int    $version
+     * @return array{at: int, alert: AdminAlert}
+     *
+     * @aidlc-story US-admin-shell-system-alerts
+     */
+    private function unchecked(string $key, int $version): array
+    {
+        $note = str_replace(':check', $key, (string) gp247_language_quickly('admin.alerts.unchecked', 'This could not be checked just now (:check). See the log.'));
+        $at = now()->getTimestamp();
+        $alert = AdminAlert::warning($key, $note, 'the check failed - see the log');
+        $last = Cache::get($this->lastKey($key));
+        try {
+            $before = is_array($last) ? AdminAlert::fromArray((array) ($last['alert'] ?? [])) : null;
+            if ($before !== null && in_array($before->level, [AdminAlert::CRITICAL, AdminAlert::WARNING], true)) {
+                $at = (int) $last['at'];
+                $alert = new AdminAlert($key, $before->level, $before->message . ' ' . $note, $before->detail, $before->fixUrl, $before->fixLabel, $before->docUrl, $before->items);
+            }
+        } catch (\InvalidArgumentException $e) {
+            // An unreadable copy counts as none.
+        }
+        Cache::put($this->resultKey($key, $version), ['at' => $at, 'alert' => $alert->toArray()], self::RETRY_SECONDS);
+        Cache::put($this->levelKey($key, $version), $alert->level, self::RETRY_SECONDS);
+
+        return ['at' => $at, 'alert' => $alert];
+    }
+
+    /**
+     * Per-locale key of the last result a check gave.
+     *
+     * @param string $key
+     * @return string
+     */
+    private function lastKey(string $key): string
+    {
+        return self::PREFIX . ':last:' . (function_exists('gp247_get_locale') ? (string) gp247_get_locale() : app()->getLocale()) . ':' . $key;
     }
 
     /**
