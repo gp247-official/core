@@ -105,10 +105,12 @@ class RichHtmlCleanerTest extends TestCase
         $this->assertSame(['div[:class]', 'div[@click]'], (new RichHtmlCleaner)->removals($html));
     }
 
-    #[DataProvider('unwanted')]
-    public function test_every_unwanted_text_is_reported(string $html): void
+    public function test_every_unwanted_text_is_reported(): void
     {
-        $this->assertNotSame([], (new RichHtmlCleaner)->removals($html));
+        $cleaner = new RichHtmlCleaner;
+        foreach (self::unwanted() as $name => [$html]) {
+            $this->assertNotSame([], $cleaner->removals($html), $name);
+        }
     }
 
     /** @return array<string, array{0:string}> */
