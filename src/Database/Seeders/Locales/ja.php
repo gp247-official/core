@@ -326,6 +326,7 @@ return [
     'admin.home' => 'ホーム',
     'admin.choose_icon' => 'アイコンを選択',
     'admin.file_manager' => 'ファイル管理',
+    'admin.editor_no_pasted_image' => 'ここに画像を貼り付けたりドロップしたりすることはできません。画像ボタンを使ってファイルマネージャーから選択してください。',
     'admin.file_manager_keep_extension' => '名前を変更するときは拡張子（:ext）をそのまま残してください。',
     'admin.password_reset_sent' => 'このアドレスのアカウントがある場合、パスワード再設定用のリンクをお送りします。',
     'admin.account_too_many_requests' => 'リクエストが多すぎます。1分後にもう一度お試しください。',

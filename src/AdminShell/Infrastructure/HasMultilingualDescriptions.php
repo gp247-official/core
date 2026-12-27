@@ -40,7 +40,7 @@ trait HasMultilingualDescriptions
     abstract protected function descriptionModelClass(): string;
 
     /**
-     * Description field names holding admin-authored rich HTML (TinyMCE) that
+     * Description field names holding admin-authored rich HTML (rich-text editor) that
      * must survive saveDescriptions() as-is. gp247_clean() (used before core 3.12) htmlspecialchars-escaped
      * its input, which would corrupt real markup (e.g. a product's `content`);
      * consumers with a rich-editor description field must list it here. Mirrors

@@ -75,7 +75,7 @@ abstract class ResourcePanel extends GP247AdminComponent
     public ?string $editingId = null;
 
     /**
-     * form.* field names holding admin-authored rich HTML (TinyMCE) that must
+     * form.* field names holding admin-authored rich HTML (rich-text editor) that must
      * survive save() as-is. gp247_clean() (used before core 3.12) htmlspecialchars-escaped its input,
      * which corrupts real markup (e.g. a Layout Block's `text`); concrete
      * screens with a rich-editor form field must list it here. Mirrors the

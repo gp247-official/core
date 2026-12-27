@@ -14,13 +14,14 @@ use GP247\Core\Tests\TestCase;
  * keeps showing the previous record — and a rich editor that always writes back then
  * saves that stale value over the real one (RISK-TECH-rich-editor-stale-seed).
  *
- * PHP cannot run TinyMCE; these tests lock the JS contract in the component source
+ * PHP cannot run the editor; these tests lock the JS contract in the component source
  * (the script lives in an `@assets` block, which only prints inside a Livewire
  * request, so it is read from the file rather than from Blade::render()). The
  * behaviour on a real screen is covered by the E2E journey `E2E-admin-rich-editor-reseed`.
  *
  * @aidlc-unit admin-shell
  * @aidlc-story US-AUI-004
+ * @aidlc-story US-admin-shell-editor-supported
  * @aidlc-adr ADR-005
  */
 class RichEditorSyncContractTest extends TestCase
@@ -70,6 +71,44 @@ class RichEditorSyncContractTest extends TestCase
 
         $this->assertStringContainsString('data-testid="admin-page-content-en"', $html);
         $this->assertStringContainsString('space-y-1', $html, 'wrapper keeps its own classes');
+    }
+
+    public function test_the_editor_is_the_maintained_build_and_the_old_path_still_gives_an_editor(): void
+    {
+        $vendor = dirname(__DIR__, 3) . '/src/public/GP247/Core/AdminShell/vendor';
+        $source = $this->componentSource('rich-editor');
+
+        $this->assertStringContainsString('EditorAssets::urls()', $source);
+        $this->assertStringNotContainsString('tinymce.init', $source);
+        $this->assertStringContainsString('HugeRTE version', (string) file_get_contents($vendor . '/hugerte/hugerte.min.js', false, null, 0, 200));
+        // Every plugin the toolbar names ships with the package: nothing is fetched from a CDN.
+        preg_match("/plugins: '([^']+)'/", $source, $m);
+        foreach (explode(' ', $m[1]) as $plugin) {
+            $this->assertFileExists($vendor . '/hugerte/plugins/' . $plugin . '/plugin.min.js');
+        }
+
+        $old = (string) file_get_contents($vendor . '/tinymce/tinymce.min.js');
+        $this->assertStringContainsString('HugeRTE version', substr($old, 0, 200), 'a plugin loading the old path must not run TinyMCE 6');
+        $this->assertStringContainsString('w.tinymce = w.tinyMCE = editor', $old);
+        $this->assertSame(['license.txt', 'tinymce.min.js'], array_values(array_diff(scandir($vendor . '/tinymce') ?: [], ['.', '..'])));
+    }
+
+    public function test_the_editor_keeps_links_as_chosen_and_takes_no_pasted_picture(): void
+    {
+        $source = $this->componentSource('rich-editor');
+
+        $this->assertStringContainsString('convert_urls: false', $source);
+        $this->assertStringContainsString('paste_data_images: false', $source);
+        $this->assertStringContainsString("editor.on('paste drop'", $source);
+    }
+
+    public function test_the_file_manager_always_opens_in_the_folder_of_the_store_being_edited(): void
+    {
+        $source = $this->componentSource('rich-editor');
+
+        $this->assertStringContainsString("'&working_store=' + encodeURIComponent(store)", $source);
+        $this->assertStringContainsString("self.\$wire.get('formStoreId')", $source);
+        $this->assertMatchesRegularExpression('/gp247RichEditor\([^>]*zz-store/', Blade::render('<x-gp247::rich-editor model="a" working-store="zz-store" />'));
     }
 
     public function test_every_wire_ignore_component_in_core_follows_livewire_changes(): void

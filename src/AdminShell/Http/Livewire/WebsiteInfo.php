@@ -101,7 +101,7 @@ class WebsiteInfo extends GP247AdminComponent
     private const DESC_FIELDS = ['name', 'keyword', 'description', 'maintain_content', 'maintain_note'];
 
     /**
-     * Description fields holding admin-authored rich HTML (TinyMCE). These are stored
+     * Description fields holding admin-authored rich HTML (rich-text editor). These are stored
      * raw — like the legacy store_maintain / CMS content fields — because gp247_clean() (used before core 3.12)
      * htmlspecialchars-escaped its input and would break HTML rendering. Safe here:
      * the screen is RBAC-gated (store.full) and every write is Layer-2 authorized.

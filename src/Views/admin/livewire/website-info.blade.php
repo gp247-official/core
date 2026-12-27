@@ -70,7 +70,7 @@
     {{-- WHY a form + Enter guard: IME users (Japanese) press Enter to commit a
          composition and switch input modes constantly, so nothing may save on
          change/blur/Enter — only the Save button submits. The form submit also
-         lets <x-gp247::rich-editor> flush TinyMCE content in its capture-phase
+         lets <x-gp247::rich-editor> flush the editor content in its capture-phase
          listener before save() runs. --}}
     <form wire:submit="save" x-data
           x-on:keydown.enter="if ($event.target.tagName === 'INPUT') $event.preventDefault()"

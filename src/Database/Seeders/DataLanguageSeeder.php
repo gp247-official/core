@@ -730,6 +730,8 @@ class DataLanguageSeeder extends Seeder
             ['code' => 'admin.choose_icon','text' => 'Chose icon','position' => 'admin','location' => 'en'],
             ['code' => 'admin.file_manager','text' => 'Quản lý file','position' => 'admin','location' => 'vi'],
             ['code' => 'admin.file_manager','text' => 'File manager','position' => 'admin','location' => 'en'],
+            ['code' => 'admin.editor_no_pasted_image','text' => 'Không dán hoặc kéo ảnh vào đây được. Hãy dùng nút Chèn ảnh để chọn ảnh trong trình quản lý tệp.','position' => 'admin','location' => 'vi'],
+            ['code' => 'admin.editor_no_pasted_image','text' => 'Pictures cannot be pasted or dropped here. Use the Image button to choose one from the file manager.','position' => 'admin','location' => 'en'],
             ['code' => 'admin.file_manager_keep_extension','text' => 'Giữ nguyên đuôi tệp (:ext) khi đổi tên.','position' => 'admin','location' => 'vi'],
             ['code' => 'admin.file_manager_keep_extension','text' => 'Keep the file extension (:ext) when renaming.','position' => 'admin','location' => 'en'],
             ['code' => 'admin.password_reset_sent','text' => 'Nếu địa chỉ này có tài khoản, liên kết đặt lại mật khẩu đang được gửi tới.','position' => 'admin','location' => 'vi'],

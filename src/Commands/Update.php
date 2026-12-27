@@ -79,6 +79,9 @@ class Update extends GP247Command
         }
 
         $flags = $this->syncLanguageFlags();
+        if (!\GP247\Core\AdminShell\Support\EditorAssets::publish()) {
+            $this->addWarning('Could not copy the rich-text editor to public/GP247/Core/AdminShell/vendor: make the folder writable, then run php artisan gp247:update --publish=core-public');
+        }
 
         $core = config('gp247.core');
         $sub = gp247_composer_get_package_installed()['gp247/core'] ?? '';
