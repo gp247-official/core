@@ -212,6 +212,13 @@ if (!function_exists('gp247_mail_admin_send_reset_notification') && !in_array('g
             'subject' => gp247_language_render('email.forgot_password.reset_button'),
         ];
 
-        gp247_mail_send('gp247-admin::email.forgot_password', $dataView, $config, $dataAtt = []);
+        // WHY as the root store: the page opens on every store's domain, and a store's own mail
+        // server belongs to whoever runs that store — it would hand them an administrator's
+        // reset link. The link itself is built above, on the domain the request came from.
+        \GP247\Core\Support\Runtime\RuntimeState::forStore(
+            (string) GP247_STORE_ID_ROOT,
+            null,
+            fn () => gp247_mail_send('gp247-admin::email.forgot_password', $dataView, $config, [])
+        );
     }
 }

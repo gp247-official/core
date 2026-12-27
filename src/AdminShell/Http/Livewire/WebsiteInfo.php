@@ -2,6 +2,7 @@
 
 namespace GP247\Core\AdminShell\Http\Livewire;
 
+use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\GP247AdminComponent;
 use GP247\Core\AdminShell\Infrastructure\HasStoreScopeUi;
 use GP247\Core\Models\AdminLanguage;
@@ -82,6 +83,9 @@ class WebsiteInfo extends GP247AdminComponent
 
     /** Media (image path) fields rendered with the media picker. */
     private const MEDIA = ['logo', 'icon', 'og_image'];
+
+    /** Fields of the root store only an administrator may change. */
+    private const IDENTITY = ['domain', 'email'];
 
     /** Select fields (language always; currency needs shop; template needs front). */
     private const SELECTS = ['language', 'currency', 'template'];
@@ -204,9 +208,28 @@ class WebsiteInfo extends GP247AdminComponent
         // RISK-SEC-website-info-domain-hijack.
         if ($this->isRootScope()) {
             $fields[] = 'domain';
+            if (!$this->canEditIdentity()) {
+                $fields = array_diff($fields, self::IDENTITY);
+            }
         }
 
-        return $fields;
+        return array_values($fields);
+    }
+
+    /**
+     * Whether the root store's domain and email may be changed: administrators only. WHY:
+     * links in mails are built on the domain and copies of every order go to the email, so
+     * write access to this screen would be a way to accounts and customer data. A store
+     * admin's own store is not affected.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-admin-shell-privileged-store-settings
+     * @aidlc-adr admin-shell_privileged-store-settings
+     */
+    private function canEditIdentity(): bool
+    {
+        return !$this->isRootScope() || app(AdminUserContract::class)->isAdministrator();
     }
 
     /**
@@ -491,6 +514,7 @@ class WebsiteInfo extends GP247AdminComponent
             // context (the ROOT admin editing ROOT); a bound store-admin (non-root
             // context) never sees it (mod 20260905T230324, RISK-SEC-website-info-domain-hijack).
             'isRoot' => $this->isRootScope(),
+            'lockedFields' => $this->canEditIdentity() ? [] : self::IDENTITY,
         ])->layout('gp247-admin::layouts.admin', ['title' => gp247_language_render('admin.store.title')]);
     }
 }

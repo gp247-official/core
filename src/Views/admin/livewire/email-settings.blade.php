@@ -22,6 +22,7 @@
       - $mailGuide (array{state,connection,cron}) — environment-aware delivery guidance
       - $storeScope (bool) — store-scope chrome visible (ROOT admin + multi-store; US-admin-shell-store-scope-ui-root-only)
       - $subStoreScope (bool) — ROOT admin is viewing a picked sub-store (drives inherit/reset badges)
+      - $mayWrite (bool) — the current user may save (root store: administrators only)
       - $showGlobalSmtpToggle (bool) — show the global "Use SMTP" switch (ROOT base scope only)
 --}}
 @php
@@ -182,6 +183,12 @@
      buffer (config-field uses wire:model, not .live) and only written on click, so
      nothing hits the DB by accident (ADR-005 amended 2026-09-05). The "Use SMTP"
      toggle above persists immediately on its own (deliberate single control). --}}
+@error('values.smtp_password')
+    <p class="mt-4 text-sm text-red-600 dark:text-red-400" data-testid="email-settings-password-error">{{ $message }}</p>
+@enderror
+@if (!$mayWrite)
+    <p class="mt-6 text-right text-sm text-gray-500 dark:text-gray-400">{{ gp247_language_quickly('admin.setting_administrator_only', 'Only an administrator can change this.') }}</p>
+@else
 <div class="mt-6 flex justify-end">
     <button type="button" wire:click="save" data-testid="email-settings-submit"
         class="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-60 dark:focus:ring-offset-gray-800"
@@ -190,4 +197,5 @@
         {{ gp247_language_render('admin.save') }}
     </button>
 </div>
+@endif
 </div>

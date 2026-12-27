@@ -16,6 +16,7 @@
     Variables:
       - $languages (array<code, AdminLanguage>)
       - $mediaFields (string[]), $fields (string[]), $isRoot (bool)
+      - $lockedFields (string[]) — fields shown but not editable by the current user
       - $languageOptions / $currencyOptions / $templateOptions (array<value,label>)
 --}}
 @php
@@ -105,7 +106,11 @@
                                         />
                                         @break
                                     @default
-                                        <input type="text" wire:model="store.{{ $field }}" class="{{ $input }}">
+                                        @php $locked = in_array($field, $lockedFields ?? [], true); @endphp
+                                        <input type="text" wire:model="store.{{ $field }}" class="{{ $input }} disabled:opacity-60" data-testid="website-info-{{ $field }}" @disabled($locked)>
+                                        @if ($locked)
+                                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ gp247_language_quickly('admin.setting_administrator_only', 'Only an administrator can change this.') }}</p>
+                                        @endif
                                 @endswitch
                             </td>
                         </tr>

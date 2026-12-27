@@ -2,9 +2,11 @@
 
 namespace GP247\Core\AdminShell\Http\Livewire;
 
+use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\StoreConfigForm;
 use GP247\Core\Models\AdminConfig;
 use Illuminate\Contracts\View\View;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Email / SMTP settings (ADR-001/005). Gated by `admin_config`.
@@ -191,6 +193,61 @@ class EmailSettingsForm extends StoreConfigForm
     }
 
     /**
+     * The root store's mail settings carry the reset mails of administrators, so only an
+     * administrator changes them. The mail server of another store stays with whoever manages
+     * that store: administrators' reset mails never go through it.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-admin-shell-privileged-store-settings
+     * @aidlc-adr admin-shell_privileged-store-settings
+     */
+    protected function writesRequireAdministrator(): bool
+    {
+        return !$this->isSubStoreScope();
+    }
+
+    /**
+     * Whether the current user may save this form (hides the button; save() enforces it).
+     *
+     * @return bool
+     */
+    private function mayWrite(): bool
+    {
+        return !$this->writesRequireAdministrator() || app(AdminUserContract::class)->isAdministrator();
+    }
+
+    /**
+     * A blank password field means "keep the saved one" — but not towards another server, or
+     * without encryption: whoever runs it would receive the saved password at the next mail.
+     *
+     * @return void
+     * @throws ValidationException When the password must be typed again.
+     */
+    private function requirePasswordForNewServer(): void
+    {
+        if ((string) ($this->values['smtp_password'] ?? '') !== '' || trim((string) ($this->values['smtp_user'] ?? '')) === '') {
+            return;
+        }
+        $saved = AdminConfig::where('store_id', (string) $this->scopeStoreId())
+            ->whereIn('key', ['smtp_host', 'smtp_security', 'smtp_password'])->get()->keyBy('key');
+        if ((string) $saved->get('smtp_password')?->getRawOriginal('value') === '') {
+            return;
+        }
+        $host = trim((string) ($this->values['smtp_host'] ?? ''));
+        $moved = $host !== '' && strcasecmp($host, trim((string) $saved->get('smtp_host')?->value)) !== 0;
+        $exposed = (string) ($this->values['smtp_security'] ?? '') === '' && (string) $saved->get('smtp_security')?->value !== '';
+        if (!$moved && !$exposed) {
+            return;
+        }
+
+        $message = gp247_language_quickly('admin.smtp_password_again', 'Enter the SMTP password again to change the mail server or turn encryption off.');
+        $this->notify('error', $message);
+
+        throw ValidationException::withMessages(['values.smtp_password' => $message]);
+    }
+
+    /**
      * Persist the whole form on explicit Save: the global smtp_mode flag plus the
      * store-scoped email_action_* / smtp_* keys handled by the parent. No field
      * persists on change — the Save button is the single commit point, matching the
@@ -203,6 +260,7 @@ class EmailSettingsForm extends StoreConfigForm
     {
         // Authorize before the first write so an unauthorized Save persists nothing.
         $this->authorizeAction('update');
+        $this->requirePasswordForNewServer();
 
         // smtp_mode is a single GLOBAL switch ("does this site use SMTP at all?")
         // managed only at the base (root) scope. A sub-store Save never touches it, so
@@ -273,6 +331,7 @@ class EmailSettingsForm extends StoreConfigForm
             'modeKeys' => $this->modeKeys(),
             'smtpKeys' => $this->smtpKeys(),
             'mailGuide' => $this->mailGuide(),
+            'mayWrite' => $this->mayWrite(),
             // Per-store scope UI (US-AUI-core-config-store-scope): the two-card view
             // renders its own picker/badges since it does not use the generic table.
             // Chrome shows only for the ROOT admin (US-admin-shell-store-scope-ui-root-only).

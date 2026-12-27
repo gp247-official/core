@@ -624,6 +624,11 @@ class CoreServiceProvider extends ServiceProvider
             );
         });
 
+        // File manager: the library's path object with the checks it leaves out (names, folder
+        // of the store, runnable files) — on every route that uses the library, plugins included.
+        // @aidlc-story US-admin-lfm-upload-safety
+        $this->app->bind(\UniSharp\LaravelFilemanager\LfmPath::class, \GP247\Core\Handlers\GuardedLfmPath::class);
+
         //Note the order of precedence.
         //The previous config can be used in the following configg
 

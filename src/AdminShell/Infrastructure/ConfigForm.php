@@ -153,10 +153,15 @@ abstract class ConfigForm extends GP247AdminComponent
             return $this->scopeStoreIdOverride;
         }
 
-        // Standalone (store_config): no picker anymore — formStoreId is only set for a
-        // bound store-admin (mount()); the root admin resolves to the base store (ROOT).
-        if ($this->storeScopeActive() && $this->formStoreId !== '') {
-            return $this->formStoreId;
+        if ($this->storeScopeActive()) {
+            // WHY the session and not formStoreId: that property comes back from the browser, so
+            // a store admin could aim the form at another store or at the shared base settings.
+            if (!$this->isRootScope()) {
+                return $this->storeContext();
+            }
+            if ($this->formStoreId !== '') {
+                return $this->pickedStoreId();
+            }
         }
 
         return $this->storeId();
@@ -174,6 +179,22 @@ abstract class ConfigForm extends GP247AdminComponent
     {
         return false;
     }
+
+    /**
+     * Id of the store a root admin picked, as stored. WHY read back: MySQL matches "1 " and
+     * "1", so the text sent by the browser must not decide which store this is. An id that
+     * does not exist resolves to the base store.
+     *
+     * @return int|string
+     */
+    private function pickedStoreId()
+    {
+        return $this->pickedStore[$this->formStoreId]
+            ??= (string) (AdminStore::where('id', $this->formStoreId)->value('id') ?? $this->storeId());
+    }
+
+    /** @var array<string, string> Picked store ids already read back in this request. */
+    private array $pickedStore = [];
 
     /**
      * True when editing a sub-store (an overlay on top of the base rows), i.e. store
