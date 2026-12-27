@@ -18,6 +18,7 @@
       "phpoffice/phpspreadsheet": "^5.8",
       "jenssegers/agent": "^2.6",
       "barryvdh/laravel-dompdf": "^v3.1",
+      "ezyang/htmlpurifier": "^4.19",
       "laravel/framework": "^13.0",
       "laravel/helpers": "^1.7",
       "laravel/sanctum": "^4.0",
