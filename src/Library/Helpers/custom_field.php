@@ -56,40 +56,47 @@ if (!function_exists('gp247_custom_field_get_tables') && !in_array('gp247_custom
 }
 
 
-/**
- * Update custom field
- */
 if (!function_exists('gp247_custom_field_update') && !in_array('gp247_custom_field_update', config('gp247_functions_except', []))) {
+    /**
+     * Save the custom-field values of one record.
+     *
+     * Writes the ACTIVE fields found in $fields and nothing else: a field that is switched off,
+     * or simply not sent, keeps its value. An empty value ('' or []) removes the stored one.
+     *
+     * @param array<string, mixed> $fields Field code => value (array for a checkbox group).
+     * @param string               $itemId Record the values belong to.
+     * @param string               $type   Table of the record, with its prefix.
+     * @return void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-custom-field-hardening
+     * @aidlc-adr compat-foundation_custom-field-integrity
+     */
     function gp247_custom_field_update(array $fields, string $itemId, string $type)
     {
-        $arrFields = gp247_custom_field_get_tables();
-        if (in_array($type, $arrFields) && !empty($fields)) {
-            // WHY: the update is a destructive replace (delete-all then re-insert). Without a
-            // transaction, a failure between the delete and the re-inserts leaves the entity
-            // with partially-wiped custom-field values (RISK-TECH-custom-field-write-atomicity).
-            DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($fields, $itemId, $type) {
-                (new AdminCustomFieldDetail)
-                    ->join(GP247_DB_PREFIX.'admin_custom_field', GP247_DB_PREFIX.'admin_custom_field.id', GP247_DB_PREFIX.'admin_custom_field_detail.custom_field_id')
-                    ->where(GP247_DB_PREFIX.'admin_custom_field_detail.rel_id', $itemId)
-                    ->where(GP247_DB_PREFIX.'admin_custom_field.type', $type)
-                    ->delete();
-
-                // WHY: prefetch every definition for this type once (keyed by code) instead of
-                // running one lookup query per submitted field inside the loop (removes N+1).
-                $definitions = (new AdminCustomField)->where('type', $type)->get()->keyBy('code');
-                foreach ($fields as $key => $value) {
-                    $field = $definitions->get($key);
-                    if ($field) {
-                        $dataField = gp247_text_plain([
-                            'custom_field_id' => $field->id,
-                            'rel_id' => $itemId,
-                            'text' => is_array($value) ? implode(',', $value) : trim($value),
-                        ], [], true);
-                        (new AdminCustomFieldDetail)->create($dataField);
-                    }
-                }
-            });
+        if (empty($fields) || !in_array($type, gp247_custom_field_get_tables())) {
+            return;
         }
+        // WHY a transaction: each value is deleted then inserted again; a failure in between
+        // must leave the previous one (RISK-TECH-custom-field-write-atomicity).
+        DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($fields, $itemId, $type) {
+            $definitions = AdminCustomField::where('type', $type)->where('status', 1)
+                ->whereIn('code', array_map('strval', array_keys($fields)))->get();
+            AdminCustomFieldDetail::where('rel_id', $itemId)->whereIn('custom_field_id', $definitions->pluck('id'))->delete();
+
+            foreach ($definitions as $field) {
+                $value = $fields[$field->code] ?? '';
+                $text = is_array($value) ? implode(',', $value) : trim((string) $value);
+                if ($text === '') {
+                    continue;
+                }
+                AdminCustomFieldDetail::create(gp247_text_plain([
+                    'custom_field_id' => $field->id,
+                    'rel_id' => $itemId,
+                    'text' => $text,
+                ], [], true));
+            }
+        });
     }
 }
 

@@ -1952,6 +1952,8 @@ class DataLanguageSeeder extends Seeder
             ['code' => 'admin.custom_field.option_key_required','text' => 'Cần ít nhất một dòng có giá trị không rỗng.','position' => 'admin.custom_field','location' => 'vi'],
             ['code' => 'admin.custom_field.option_key_duplicate','text' => 'Option values must be unique.','position' => 'admin.custom_field','location' => 'en'],
             ['code' => 'admin.custom_field.option_key_duplicate','text' => 'Giá trị các dòng không được trùng nhau.','position' => 'admin.custom_field','location' => 'vi'],
+            ['code' => 'admin.custom_field.locked_in_use','text' => 'Không đổi được: đã có bản ghi lưu giá trị của trường này. Hãy tạo trường mới.','position' => 'admin.custom_field','location' => 'vi'],
+            ['code' => 'admin.custom_field.locked_in_use','text' => 'This cannot change: records already hold a value of this field. Create a new field instead.','position' => 'admin.custom_field','location' => 'en'],
 
             // --- Menus ---
             ['code' => 'admin.menu.list_title','text' => 'Menu list','position' => 'admin.menu','location' => 'en'],

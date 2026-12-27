@@ -246,4 +246,56 @@ class CustomFieldIntegrityTest extends TestCase
         $this->expectException(\Illuminate\Database\QueryException::class);
         $this->makeDefinition($type, 'zz_db_dup');
     }
+
+    /**
+     * Saving a record writes the active fields it was sent and leaves the others alone: a
+     * field switched off for a while keeps its values.
+     *
+     * @aidlc-story US-CMP-custom-field-hardening
+     */
+    public function test_a_field_that_is_off_or_not_sent_keeps_its_value(): void
+    {
+        $type = $this->entityType();
+        $relId = 'zz-rel-' . uniqid();
+        $on = $this->makeDefinition($type, 'zz_on');
+        $off = $this->makeDefinition($type, 'zz_off');
+        $unsent = $this->makeDefinition($type, 'zz_unsent');
+        gp247_custom_field_update(['zz_on' => 'a', 'zz_off' => 'b', 'zz_unsent' => 'c'], $relId, $type);
+        $off->update(['status' => 0]);
+
+        gp247_custom_field_update(['zz_on' => 'a2', 'zz_off' => 'forged'], $relId, $type);
+
+        $values = AdminCustomFieldDetail::where('rel_id', $relId)->pluck('text', 'custom_field_id')->all();
+        $this->assertSame(['a2', 'b', 'c'], [$values[$on->id], $values[$off->id], $values[$unsent->id]]);
+    }
+
+    public function test_an_emptied_field_loses_its_value(): void
+    {
+        $type = $this->entityType();
+        $relId = 'zz-rel-' . uniqid();
+        $this->makeDefinition($type, 'zz_text');
+        $this->makeDefinition($type, 'zz_many');
+        gp247_custom_field_update(['zz_text' => 'a', 'zz_many' => ['x', 'y']], $relId, $type);
+
+        gp247_custom_field_update(['zz_text' => '', 'zz_many' => []], $relId, $type);
+
+        $this->assertSame(0, AdminCustomFieldDetail::where('rel_id', $relId)->count());
+    }
+
+    public function test_the_target_and_kind_of_a_field_with_values_cannot_change(): void
+    {
+        $this->asUser(slugs: ['admin_custom_field']);
+        $type = $this->entityType();
+        $other = (string) gp247_custom_field_get_tables()[1];
+        $field = $this->makeDefinition($type, 'zz_locked');
+
+        Livewire::test(CustomFieldForm::class, ['id' => (string) $field->id])->set('form.option', 'textarea')->call('save')->assertHasNoErrors();
+
+        gp247_custom_field_update(['zz_locked' => 'a'], 'zz-rel-' . uniqid(), $type);
+        Livewire::test(CustomFieldForm::class, ['id' => (string) $field->id])
+            ->set('form.type', $other)->set('form.option', 'number')->call('save')
+            ->assertHasErrors(['form.type', 'form.option']);
+        Livewire::test(CustomFieldForm::class, ['id' => (string) $field->id])->set('form.name', 'ZZ New name')->call('save')->assertHasNoErrors();
+        $this->assertSame([$type, 'textarea', 'ZZ New name'], [$field->fresh()->type, $field->fresh()->option, $field->fresh()->name]);
+    }
 }

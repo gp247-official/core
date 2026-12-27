@@ -5,6 +5,7 @@ namespace GP247\Core\AdminShell\Http\Livewire;
 use GP247\Core\AdminShell\Infrastructure\FormComponent;
 use GP247\Core\AdminShell\Infrastructure\HasValidationLabels;
 use GP247\Core\Models\AdminCustomField;
+use GP247\Core\Models\AdminCustomFieldDetail;
 use Illuminate\Contracts\View\View;
 
 /**
@@ -62,10 +63,10 @@ class CustomFieldForm extends FormComponent
     protected function rules(): array
     {
         return [
-            'form.type' => ['required', 'string', 'max:100'],
+            'form.type' => ['required', 'string', 'max:100', $this->keptWhenUsedRule('type')],
             'form.code' => ['required', 'string', 'max:100', $this->uniqueCodePerTypeRule()],
             'form.name' => ['required', 'string', 'max:250'],
-            'form.option' => ['nullable', 'string', 'in:text,textarea,number,date,month,week,time,email,password,url,color,select,radio,checkbox'],
+            'form.option' => ['nullable', 'string', 'in:text,textarea,number,date,month,week,time,email,password,url,color,select,radio,checkbox', $this->keptWhenUsedRule('option')],
             // max:250 mirrors the DB column (VARCHAR(250)) so a long option set is
             // rejected with a message instead of being silently truncated on save.
             'form.default' => ['nullable', 'string', 'max:250', $this->optionDefaultRule()],
@@ -123,6 +124,31 @@ class CustomFieldForm extends FormComponent
 
             if (count($keys) !== count(array_unique($keys))) {
                 $fail(gp247_language_render('admin.custom_field.option_key_duplicate'));
+            }
+        };
+    }
+
+    /**
+     * Once records hold a value, the field keeps its target and its kind: values of a product
+     * field would be lost to every screen after it becomes a customer field, and "red" does not
+     * pass the rules of a number.
+     *
+     * @param string $column type|option
+     * @return \Closure Validation closure: fn(string $attribute, mixed $value, \Closure $fail): void
+     *
+     * @aidlc-unit compat-foundation
+     * @aidlc-story US-CMP-custom-field-hardening
+     * @aidlc-adr compat-foundation_custom-field-integrity
+     */
+    protected function keptWhenUsedRule(string $column): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) use ($column): void {
+            $field = $this->editingId !== null ? AdminCustomField::find($this->editingId) : null;
+            if ($field === null || (string) $field->{$column} === (string) $value) {
+                return;
+            }
+            if (AdminCustomFieldDetail::where('custom_field_id', $field->id)->exists()) {
+                $fail(gp247_language_quickly('admin.custom_field.locked_in_use', 'This cannot change: records already hold a value of this field. Create a new field instead.'));
             }
         };
     }

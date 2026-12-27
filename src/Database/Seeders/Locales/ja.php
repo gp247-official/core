@@ -926,6 +926,7 @@ return [
     'admin.custom_field.option_editor_help' => '値は保存・送信され、ラベルはお客様に表示されます。',
     'admin.custom_field.option_key_required' => '値が空でない選択肢を1つ以上追加してください。',
     'admin.custom_field.option_key_duplicate' => '選択肢の値は重複できません。',
+    'admin.custom_field.locked_in_use' => '変更できません：このフィールドの値を持つデータがあります。新しいフィールドを作成してください。',
     'admin.menu.list_title' => 'メニュー一覧',
     'admin.menu.add_new' => 'メニューを追加',
     'admin.menu.drag_hint' => '行をドラッグすると同じ階層内で並べ替えられます。別の親メニューへ移動するには「編集」から行ってください。',
