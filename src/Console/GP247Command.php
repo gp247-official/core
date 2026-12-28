@@ -4,6 +4,7 @@ namespace GP247\Core\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
@@ -143,6 +144,57 @@ abstract class GP247Command extends Command
      * @aidlc-story US-CLI-003
      */
     protected function runArtisan(string $command, array $arguments = []): int
+    {
+        if ($command === 'migrate') {
+            return $this->withLockWaitLimit(fn (): int => $this->forwardArtisan($command, $arguments));
+        }
+
+        return $this->forwardArtisan($command, $arguments);
+    }
+
+    /** Seconds a migration waits for a table another connection is using. */
+    private const LOCK_WAIT_SECONDS = 60;
+
+    /**
+     * Run a migration that gives up when a table stays busy. WHY: MySQL waits up to a year by
+     * default, and while it waits every other query on that table queues behind it — a forgotten
+     * long transaction would hang the whole site during an update.
+     *
+     * @param \Closure(): int $run
+     * @return int
+     *
+     * @aidlc-story US-CLI-update-lock-wait
+     */
+    private function withLockWaitLimit(\Closure $run): int
+    {
+        $db = DB::connection(GP247_DB_CONNECTION);
+        $previous = null;
+        if (in_array($db->getDriverName(), ['mysql', 'mariadb'], true)) {
+            $previous = $db->selectOne('SELECT @@SESSION.lock_wait_timeout AS t')->t ?? null;
+            $db->statement('SET SESSION lock_wait_timeout = ' . self::LOCK_WAIT_SECONDS);
+        }
+        try {
+            return $run();
+        } catch (\Throwable $e) {
+            if (str_contains($e->getMessage(), 'Lock wait timeout exceeded')) {
+                $this->writeStderr('A table stayed busy for too long, so the update stopped without waiting any longer. '
+                    . 'Nothing is lost: run the same command again when the site is quiet (a backup, an export or an import may be running).');
+            }
+
+            throw $e;
+        } finally {
+            if (is_numeric($previous)) {
+                $db->statement('SET SESSION lock_wait_timeout = ' . (int) $previous);
+            }
+        }
+    }
+
+    /**
+     * @param string               $command
+     * @param array<string, mixed> $arguments
+     * @return int
+     */
+    private function forwardArtisan(string $command, array $arguments): int
     {
         if (!$this->isJson()) {
             return $this->call($command, $arguments);

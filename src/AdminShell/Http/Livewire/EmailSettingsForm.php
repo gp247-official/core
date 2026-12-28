@@ -69,6 +69,20 @@ class EmailSettingsForm extends StoreConfigForm
     }
 
     /**
+     * A store without its own mail server uses the mail of the site, whatever the root store has
+     * entered here: showing the root server as "inherited" described something that never happens.
+     *
+     * @param string $key
+     * @return bool
+     *
+     * @aidlc-story US-CMP-mail-host-missing
+     */
+    public function inheritsShared(string $key): bool
+    {
+        return !in_array($key, $this->smtpKeys(), true);
+    }
+
+    /**
      * SMTP settings go to the mail transport, not to a page: store them exactly as entered
      * so a password or sender name with & or " reaches the mail server unchanged.
      *

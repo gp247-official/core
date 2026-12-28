@@ -203,6 +203,23 @@ class AdminAlertsTest extends TestCase
         $this->assertSame($before, $service->criticalCount());
     }
 
+    /** @aidlc-story US-admin-shell-alert-count-stays */
+    public function test_the_header_count_stays_until_the_check_says_otherwise(): void
+    {
+        $this->asUser(administrator: true);
+        AdminAlertRegistry::register(TurnsFailingCheck::class);
+        TurnsFailingCheck::$fails = false;
+        $service = app(AdminAlertService::class);
+        $service->results();
+        $count = $service->criticalCount();
+        $this->assertGreaterThanOrEqual(1, $count);
+
+        $service->refresh();
+        $this->assertSame($count, $service->criticalCount(), 'asked to check again, not checked yet');
+        $this->travel(2)->days();
+        $this->assertSame($count, $service->criticalCount(), 'the results expired, the problem did not');
+    }
+
     public function test_a_cached_check_is_not_evaluated_again_within_its_ttl(): void
     {
         $this->asUser(administrator: true);

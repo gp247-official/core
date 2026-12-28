@@ -555,6 +555,13 @@ abstract class ConfigForm extends GP247AdminComponent
             $override = $sub ? $overrides->get($key) : null;
             $inherited = $sub && $override === null;
             $this->inherited[$key] = $inherited;
+            if ($inherited && !$this->inheritsShared($key)) {
+                if ($this->isSecretKey($key, $frame) && !$this->isBooleanType($key)) {
+                    $this->secretSet[$key] = false;
+                }
+                $this->values[$key] = $this->isBooleanType($key) ? false : '';
+                continue;
+            }
 
             if ($this->isSecretKey($key, $frame) && !$this->isBooleanType($key)) {
                 // WHY: public properties are serialized into wire:snapshot, so a decrypted
@@ -770,6 +777,21 @@ abstract class ConfigForm extends GP247AdminComponent
             }
             $this->values[$key] = '';
         }
+    }
+
+    /**
+     * Whether a sub-store without its own value really runs on the shared one. False for a key the
+     * store reads only from its own settings: the screen then shows it empty instead of a value
+     * that is not used.
+     *
+     * @param string $key Config key.
+     * @return bool
+     *
+     * @aidlc-story US-CMP-mail-host-missing
+     */
+    public function inheritsShared(string $key): bool
+    {
+        return true;
     }
 
     /**

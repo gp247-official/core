@@ -22,6 +22,16 @@ class AdminNoticeController extends RootAdminController
         return redirect()->back();
     }
 
+    /**
+     * Mark a notice read and open the record it is about, or the list of notices when the
+     * record has no screen this account may open.
+     *
+     * @param string $type
+     * @param string $typeId
+     * @return \Illuminate\Http\RedirectResponse
+     *
+     * @aidlc-story US-admin-shell-notice-right-people
+     */
     public function url(string $type, string $typeId) {
         (new AdminNotice)
         ->where('admin_id', admin()->user()->id)
@@ -29,6 +39,6 @@ class AdminNoticeController extends RootAdminController
         ->where('type_id', $typeId)
         ->update(['status' => 1]);
 
-        return redirect(gp247_route_admin('admin_notice.index'));
+        return redirect(\GP247\Core\AdminShell\Support\NoticeTypes::url($type, $typeId) ?? gp247_route_admin('admin_notice.index'));
     }
 }

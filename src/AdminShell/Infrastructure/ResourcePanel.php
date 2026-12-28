@@ -789,7 +789,7 @@ abstract class ResourcePanel extends GP247AdminComponent
         } catch (ProtectedRecordException $e) {
             // WHY: a protected record is never deleted; say why instead of the old silent
             // no-op that still reported "deleted" (US-RBAC-003).
-            $this->notify('error', gp247_language_render($e->reasonKey()));
+            $this->notify('error', gp247_language_render($e->reasonKey(), $e->replace()));
 
             return;
         }

@@ -91,9 +91,9 @@ trait HasCustomFields
     }
 
     /**
-     * Validation rules for required custom fields, keyed by component property path
-     * (customFields.<code>). For screens whose persistence helper does not already
-     * validate the fields; merge into the component rules().
+     * Validation rules of the custom fields (required and type, the same as everywhere else:
+     * gp247_custom_field_rules()), keyed by component property path (customFields.<code>). For
+     * screens whose persistence helper does not already validate the fields; merge into rules().
      *
      * @return array<string, mixed>
      */
@@ -101,8 +101,15 @@ trait HasCustomFields
     {
         $rules = [];
         foreach ($this->customFieldDefs() as $field) {
-            if (!empty($field->required) && empty($this->customFieldSaved[$field->code])) {
-                $rules['customFields.' . $field->code] = ['required'];
+            // A saved password is not shown again: leaving it empty keeps it.
+            $optional = !empty($this->customFieldSaved[$field->code]);
+            $definition = (object) [
+                'option' => (string) ($field->option ?? 'text'), 'default' => (string) ($field->default ?? ''),
+                'required' => !empty($field->required) && !$optional ? 1 : 0,
+            ];
+            $typed = function_exists('gp247_custom_field_rules') ? gp247_custom_field_rules($definition) : ($definition->required ? ['' => ['required']] : []);
+            foreach ($typed as $suffix => $fieldRules) {
+                $rules['customFields.' . $field->code . $suffix] = $fieldRules;
             }
         }
 

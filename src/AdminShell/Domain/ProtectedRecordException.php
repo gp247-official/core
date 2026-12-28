@@ -17,11 +17,26 @@ final class ProtectedRecordException extends RuntimeException
 {
     /**
      * @param string $reasonKey Language key of the message shown to the user.
+     * @param array<string, scalar> $replace Values of the placeholders of that message.
      * @return self
      */
-    public static function because(string $reasonKey): self
+    public static function because(string $reasonKey, array $replace = []): self
     {
-        return new self($reasonKey);
+        $exception = new self($reasonKey);
+        $exception->replace = $replace;
+
+        return $exception;
+    }
+
+    /** @var array<string, scalar> */
+    private array $replace = [];
+
+    /**
+     * @return array<string, scalar> Values of the placeholders of the message.
+     */
+    public function replace(): array
+    {
+        return $this->replace;
     }
 
     /**

@@ -328,9 +328,15 @@ trait ExtensionOnlineController
         // NOT saved, and any previously stored (valid / manually-set) license is
         // left untouched. A verified-valid key — or one that could not be verified
         // (server unreachable) — is saved.
-        $status = (new ExtensionUpdateManager)->verifyLicense($this->groupType, $key, $license);
+        $version = $this->requestedVersion();
+        $status = (new ExtensionUpdateManager)->verifyLicense($this->groupType, $key, $license, $version);
         if (($status['checked'] ?? false) && !($status['valid'] ?? false)) {
-            return response()->json(['error' => 1, 'valid' => false, 'msg' => $this->licenseStatusMessage($status, $key)]);
+            return response()->json(['error' => 1, 'valid' => false, 'msg' => $this->licenseStatusMessage($status, $key, $version)]);
+        }
+        // The marketplace did not answer: never trade a license in use for one nobody has checked.
+        $current = gp247_extension_get_license($this->groupType, $key);
+        if (!($status['checked'] ?? false) && $current !== '' && $current !== $license) {
+            return response()->json(['error' => 1, 'valid' => false, 'msg' => gp247_language_render('admin.extension.license_kept', ['key' => $key])]);
         }
 
         gp247_extension_save_license($this->groupType, $key, $license);
@@ -347,17 +353,30 @@ trait ExtensionOnlineController
     }
 
     /**
+     * Version of the extension the license is entered for, as the screen sent it.
+     *
+     * @return string|null Null when absent or not a version.
+     */
+    private function requestedVersion(): ?string
+    {
+        $version = request('version');
+
+        return is_string($version) && preg_match('/^[0-9A-Za-z.\-+]{1,30}$/', $version) ? $version : null;
+    }
+
+    /**
      * Build the admin message describing a just-verified license status.
      *
      * @param array  $status Result from ExtensionUpdateManager::verifyLicense().
      * @param string $key    Extension key.
+     * @param string|null $version Version that was checked, when known.
      * @return string Localized message.
      *
      * @aidlc-unit plugin-manager
      * @aidlc-story US-PLG-005
      * @aidlc-adr plugin-manager_per-plugin-license
      */
-    protected function licenseStatusMessage(array $status, string $key): string
+    protected function licenseStatusMessage(array $status, string $key, ?string $version = null): string
     {
         if (!empty($status['valid'])) {
             return gp247_language_render('admin.extension.license_saved', ['key' => $key]);
@@ -367,6 +386,8 @@ trait ExtensionOnlineController
                 return gp247_language_render('admin.extension.license_expired', ['key' => $key, 'date' => $status['expire'] ?? '']);
             case 'invalid':
                 return gp247_language_render('admin.extension.license_invalid', ['key' => $key]);
+            case 'version':
+                return gp247_language_render('admin.extension.license_invalid_version', ['key' => $key, 'version' => (string) $version]);
             case 'domain':
                 return gp247_language_render('admin.extension.license_domain', ['key' => $key]);
             case 'unverified':
@@ -397,11 +418,6 @@ trait ExtensionOnlineController
             return response()->json($refusal);
         }
 
-        if ($isPaid) {
-            // Persist the entered license before the gated download attempt.
-            gp247_extension_save_license($this->groupType, $key, $license);
-        }
-
         // Shared engine: fetch (free path / paid gated endpoint) → unzip → verify
         // → copy → install — the exact same path the CLI uses.
         $response = (new ExtensionInstaller)->installFromRemote($this->groupType, $key, [
@@ -413,12 +429,21 @@ trait ExtensionOnlineController
         // Sync the authoritative license verdict into admin_config (cache of
         // server-truth) so the key icon reflects entitlement.
         if ($isPaid) {
+            // WHY after the download: a refused license must not replace the one already stored.
+            $stored = gp247_extension_get_license($this->groupType, $key);
+            $refused = in_array($response['detail'] ?? '', ['required', 'invalid', 'version', 'expired', 'domain'], true);
+            if (($response['error'] ?? 1) == 0 || ($stored === '' && trim($license) !== '')) {
+                gp247_extension_save_license($this->groupType, $key, $license);
+            }
             if (is_array($response) && ($response['error'] ?? 1) == 1) {
                 $detail = $response['detail'] ?? '';
-                if (in_array($detail, ['required', 'invalid', 'version', 'expired', 'domain'], true)) {
+                if ($refused) {
                     $expire = $response['expire'] ?? null;
+                    if ($stored !== '' && $stored !== trim($license)) {
+                        return response()->json(['error' => 1, 'msg' => $this->licenseStatusMessage(['valid' => false, 'reason' => $detail, 'expire' => $expire], $key, $this->requestedVersion())]);
+                    }
                     gp247_extension_set_license_status($this->groupType, $key, ['valid' => false, 'reason' => $detail, 'expire' => $expire, 'checked' => true]);
-                    return response()->json(['error' => 1, 'msg' => $this->licenseStatusMessage(['valid' => false, 'reason' => $detail, 'expire' => $expire], $key)]);
+                    return response()->json(['error' => 1, 'msg' => $this->licenseStatusMessage(['valid' => false, 'reason' => $detail, 'expire' => $expire], $key, $this->requestedVersion())]);
                 }
             } elseif (is_array($response) && ($response['error'] ?? 1) == 0) {
                 // Server accepted the license (the zip was served) — record valid.

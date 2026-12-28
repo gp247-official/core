@@ -114,7 +114,9 @@ class HasCustomFieldsTest extends TestCase
 
         $this->assertSame(['safe' => '', 'pin' => ''], $stub->customFields);
         $this->assertSame(['safe' => true, 'pin' => false], $stub->customFieldSaved);
-        $this->assertSame(['customFields.pin'], array_keys($stub->callRules()), 'a saved one may be left empty');
+        $rules = $stub->callRules();
+        $this->assertContains('required', $rules['customFields.pin']);
+        $this->assertNotContains('required', $rules['customFields.safe'] ?? [], 'a saved one may be left empty');
     }
 
     public function test_load_defaults_missing_values_to_empty(): void
@@ -129,7 +131,7 @@ class HasCustomFieldsTest extends TestCase
         $this->assertSame([], $stub->customFields['hobbies']);
     }
 
-    public function test_rules_only_for_required_fields(): void
+    public function test_only_required_fields_are_required(): void
     {
         $stub = $this->stub([
             ['code' => 'gender', 'option' => 'text', 'required' => 1],
@@ -137,8 +139,8 @@ class HasCustomFieldsTest extends TestCase
         ]);
 
         $rules = $stub->callRules();
-        $this->assertArrayHasKey('customFields.gender', $rules);
-        $this->assertArrayNotHasKey('customFields.note', $rules);
+        $this->assertContains('required', $rules['customFields.gender']);
+        $this->assertNotContains('required', $rules['customFields.note'] ?? []);
     }
 
     public function test_payload_returns_current_values(): void

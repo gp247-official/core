@@ -17,7 +17,7 @@ if (!function_exists('gp247_notice_add')) {
         if ($adminId) {
             $listAdmin = is_array($adminId)? $adminId: [$adminId];
         } else {
-            $listAdmin = gp247_notice_get_admin($type);
+            $listAdmin = gp247_notice_get_admin($type, $typeId);
         }
         if ($creator) {
             $admin_created = $creator;
@@ -41,22 +41,23 @@ if (!function_exists('gp247_notice_add')) {
     }
 
     /**
-     * Get list id admin can get notice
+     * Ids of the accounts that get a notice (AdminShell\Support\NoticeTypes). A site may
+     * decide itself with gp247_notice_custom_get_admin($type, $typeId).
+     *
+     * @param string $type
+     * @param string $typeId Record the notice is about.
+     * @return array<int, string>
+     *
+     * @aidlc-story US-admin-shell-notice-right-people
      */
     if (!function_exists('gp247_notice_get_admin')) {
-        function gp247_notice_get_admin(string $type = "")
+        function gp247_notice_get_admin(string $type = "", string $typeId = "")
         {
             if (function_exists('gp247_notice_custom_get_admin')) {
-                return gp247_notice_custom_get_admin($type);
+                return gp247_notice_custom_get_admin($type, $typeId);
             }
 
-            return (new \GP247\Core\Models\AdminUser)
-            ->selectRaw('distinct '. GP247_DB_PREFIX.'admin_user.id')
-            ->join(GP247_DB_PREFIX . 'admin_role_user', GP247_DB_PREFIX . 'admin_role_user.user_id', GP247_DB_PREFIX . 'admin_user.id')
-            ->join(GP247_DB_PREFIX . 'admin_role', GP247_DB_PREFIX . 'admin_role.id', GP247_DB_PREFIX . 'admin_role_user.role_id')
-            ->whereIn(GP247_DB_PREFIX . 'admin_role.slug', ['administrator','view.all'])
-            ->pluck('id')
-            ->toArray();
+            return \GP247\Core\AdminShell\Support\NoticeTypes::recipients($type, $typeId);
         }
     }
 

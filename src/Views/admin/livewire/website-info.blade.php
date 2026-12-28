@@ -112,6 +112,7 @@
                                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ gp247_language_quickly('admin.setting_administrator_only', 'Only an administrator can change this.') }}</p>
                                         @endif
                                 @endswitch
+                                @error('store.' . $field)<p class="mt-1 text-sm text-red-600 dark:text-red-400" data-testid="website-info-error-{{ $field }}">{{ $message }}</p>@enderror
                             </td>
                         </tr>
                     @endforeach
@@ -140,6 +141,7 @@
                                 @else
                                     <input type="text" wire:model="desc.{{ $code }}.{{ $df }}" class="{{ $input }}">
                                 @endif
+                                @error('desc.' . $code . '.' . $df)<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                             </div>
                         @endforeach
 
@@ -159,6 +161,7 @@
                                     {{ gp247_language_render('admin.maintain.description_note') }}
                                 </label>
                                 <input type="text" wire:model="desc.{{ $code }}.maintain_note" class="{{ $input }}">
+                                @error('desc.' . $code . '.maintain_note')<p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
                             </div>
                         </div>
                     </div>

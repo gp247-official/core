@@ -73,7 +73,10 @@ class AdminAlertService
     }
 
     /**
-     * Number of critical alerts among cached results; never evaluates a check.
+     * Number of critical alerts in what the checks said last; never evaluates a check. The level
+     * outlives the cached result, so the count stays until the check runs again and says otherwise.
+     *
+     * @aidlc-story US-admin-shell-alert-count-stays
      *
      * @return int
      */
@@ -84,9 +87,8 @@ class AdminAlertService
         }
 
         $count = 0;
-        $version = $this->version();
         foreach (array_keys(AdminAlertRegistry::all()) as $key) {
-            if (Cache::get($this->levelKey($key, $version)) === AdminAlert::CRITICAL) {
+            if (Cache::get($this->levelKey($key)) === AdminAlert::CRITICAL) {
                 $count++;
             }
         }
@@ -142,7 +144,7 @@ class AdminAlertService
         // WHY a copy without the short ttl: what the check said last still stands when it fails.
         Cache::put($this->lastKey($key), ['at' => $at, 'alert' => $alert->toArray()], now()->addDays(self::KEEP_DAYS));
         Cache::put($this->resultKey($key, $version), ['at' => $at, 'alert' => $alert->toArray()], $ttl);
-        Cache::put($this->levelKey($key, $version), $alert->level, $ttl);
+        Cache::put($this->levelKey($key), $alert->level, now()->addDays(self::KEEP_DAYS));
 
         return ['at' => $at, 'alert' => $alert];
     }
@@ -173,7 +175,7 @@ class AdminAlertService
             // An unreadable copy counts as none.
         }
         Cache::put($this->resultKey($key, $version), ['at' => $at, 'alert' => $alert->toArray()], self::RETRY_SECONDS);
-        Cache::put($this->levelKey($key, $version), $alert->level, self::RETRY_SECONDS);
+        Cache::put($this->levelKey($key), $alert->level, now()->addDays(self::KEEP_DAYS));
 
         return ['at' => $at, 'alert' => $alert];
     }
@@ -204,15 +206,15 @@ class AdminAlertService
     }
 
     /**
-     * Locale-independent key of a result's level (read by the header count).
+     * Key of the level a check gave last (read by the header count): the same for every locale
+     * and kept through "Check again", which only drops the results.
      *
      * @param string $key
-     * @param int    $version
      * @return string
      */
-    private function levelKey(string $key, int $version): string
+    private function levelKey(string $key): string
     {
-        return self::PREFIX . ':' . $version . ':level:' . $key;
+        return self::PREFIX . ':level:' . $key;
     }
 
     /**

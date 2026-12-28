@@ -94,11 +94,19 @@ if (!function_exists('gp247_custom_field_update') && !in_array('gp247_custom_fie
                 if ($text === '') {
                     continue;
                 }
-                AdminCustomFieldDetail::create(gp247_text_plain([
+                // WHY the marker: strip_tags() cuts everything after a "<", even in "width <50cm". A "<"
+                // that cannot open a tag is kept; real tags still go (templates may print the text raw).
+                // Normalised first: a control character removed afterwards could join "<" to a tag name.
+                $marker = "\u{E000}";
+                $text = str_replace($marker, '', (string) gp247_text_plain((string) $text));
+                $text = strip_tags((string) preg_replace('/<(?![a-zA-Z\/!?])/', $marker, $text));
+                // A tag removed right after a kept "<" may have left it in front of a name: drop it then.
+                $text = (string) preg_replace('/(?:' . $marker . ')+(?=[a-zA-Z\/!?])/', '', $text);
+                AdminCustomFieldDetail::create([
                     'custom_field_id' => $field->id,
                     'rel_id' => $itemId,
-                    'text' => $text,
-                ], [], true));
+                    'text' => str_replace($marker, '<', trim($text)),
+                ]);
             }
         });
     }

@@ -1,7 +1,7 @@
 {{--
     Admin notifications list (US-AUI-008, ADR-002/005): owner-scoped notices with
-    live search, sort, paginate, mark-all-read, row + bulk delete. Icon by type
-    mirrors the header bell block; content via gp247_content_render. UI text via
+    live search, sort, paginate, mark-all-read, row + bulk delete. Icon and record
+    link by type (NoticeTypes); content via gp247_content_render. UI text via
     gp247_language_render (seeded in gp247_languages).
 
     @aidlc-unit admin-shell
@@ -39,13 +39,7 @@
                 <td class="px-4 py-3 text-sm">
                     <span class="inline-flex items-center gap-2 text-gray-700 dark:text-gray-200">
                         <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300">
-                            @if (in_array($row->type, ['gp247_order_created', 'gp247_order_success', 'gp247_order_update_status']))
-                                <i class="fas fa-cart-plus text-xs"></i>
-                            @elseif (in_array($row->type, ['gp247_customer_created']))
-                                <i class="fas fa-users text-xs"></i>
-                            @else
-                                <i class="far fa-bell text-xs"></i>
-                            @endif
+                            <i class="{{ \GP247\Core\AdminShell\Support\NoticeTypes::icon((string) $row->type) }} text-xs"></i>
                         </span>
                         <span>
                             <span class="block">{{ $row->type }}</span>
@@ -55,7 +49,13 @@
                         </span>
                     </span>
                 </td>
-                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-200">{{ gp247_content_render($row->content) }}</td>
+                <td class="px-4 py-3 text-sm text-gray-700 dark:text-gray-200">
+                    @if ($noticeUrl = \GP247\Core\AdminShell\Support\NoticeTypes::url((string) $row->type, (string) $row->type_id))
+                        <a href="{{ $noticeUrl }}" class="text-blue-600 hover:underline dark:text-blue-400" data-testid="admin-notice-open">{{ gp247_content_render($row->content) }}</a>
+                    @else
+                        {{ gp247_content_render($row->content) }}
+                    @endif
+                </td>
                 <td class="px-4 py-3 text-sm text-gray-600 dark:text-gray-300">{{ $row->admin->name ?? $row->admin_created }}</td>
                 <td class="px-4 py-3">
                     @if ($row->status)

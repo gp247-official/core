@@ -13,6 +13,8 @@ use GP247\Core\Support\PreChange\PreChange;
 use GP247\Core\Support\PreChange\PreChangeGate;
 use GP247\Core\Support\StaffHtml;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -92,6 +94,16 @@ class WebsiteInfo extends GP247AdminComponent
 
     /** Select fields (language always; currency needs shop; template needs front). */
     private const SELECTS = ['language', 'currency', 'template'];
+
+    /** Longest text each column of the store holds. */
+    private const LIMITS = [
+        'logo' => 255, 'icon' => 255, 'og_image' => 255, 'phone' => 20, 'long_phone' => 100, 'email' => 150,
+        'time_active' => 200, 'address' => 300, 'office' => 300, 'warehouse' => 300, 'domain' => 100,
+        'template' => 100, 'language' => 10, 'currency' => 10,
+    ];
+
+    /** The same for the texts of one language. */
+    private const DESC_LIMITS = ['name' => 255, 'keyword' => 200, 'description' => 500, 'maintain_note' => 300];
 
     /**
      * Per-language description fields. `maintain_content` / `maintain_note` are
@@ -282,13 +294,16 @@ class WebsiteInfo extends GP247AdminComponent
         // — destructive and irreversible (RISK-OPS-template-switch-data-loss). Never
         // write it with the other fields; defer behind the confirmation modal
         // (ADR admin-shell-rbac_template-switch-confirmation).
+        $this->checkLimits($storeId, $values);
         $template = $values['template'] ?? '';
         unset($values['template']);
 
-        if ($values !== []) {
-            AdminStore::where('id', $storeId)->update($values);
-        }
-        $this->saveDescriptions($storeId);
+        DB::connection(GP247_DB_CONNECTION)->transaction(function () use ($storeId, $values): void {
+            if ($values !== []) {
+                AdminStore::where('id', $storeId)->update($values);
+            }
+            $this->saveDescriptions($storeId);
+        });
 
         $current = (string) (AdminStore::where('id', $storeId)->value('template') ?? '');
         if (in_array('template', $fields, true) && $template !== '' && $template !== $current) {
@@ -300,6 +315,48 @@ class WebsiteInfo extends GP247AdminComponent
         }
 
         $this->notify('success', gp247_language_render('admin.setting_saved'));
+    }
+
+    /**
+     * Refuse what the database cannot hold, at the field and before anything is written. An
+     * e-mail is checked only when it changes: an old one never blocks the rest of the form.
+     *
+     * @param int|string $storeId
+     * @param array<string, string> $values Store fields about to be written.
+     * @return void
+     * @throws ValidationException
+     *
+     * @aidlc-story US-admin-shell-website-info-limits
+     */
+    private function checkLimits($storeId, array $values): void
+    {
+        $rules = $names = $desc = [];
+        foreach ($values as $field => $value) {
+            $rules["store.$field"] = ['nullable', 'string', 'max:' . (self::LIMITS[$field] ?? 255)];
+            $names["store.$field"] = gp247_language_render(match ($field) {
+                'domain', 'template' => 'admin.store.' . $field,
+                default => 'store.' . $field,
+            });
+        }
+        if (isset($values['email']) && $values['email'] !== (string) (AdminStore::where('id', $storeId)->value('email') ?? '')) {
+            $rules['store.email'][] = 'email';
+        }
+        $labels = ['name' => 'store.title', 'keyword' => 'store.keyword', 'description' => 'store.description', 'maintain_note' => 'admin.maintain.description_note'];
+        foreach ($this->languages() as $code => $language) {
+            foreach (self::DESC_LIMITS as $field => $limit) {
+                $desc[$code][$field] = gp247_text_plain((string) ($this->desc[$code][$field] ?? ''));
+                $rules["desc.$code.$field"] = ['nullable', 'string', 'max:' . $limit];
+                $names["desc.$code.$field"] = gp247_language_render($labels[$field]) . ' (' . ($language->name ?? $code) . ')';
+            }
+        }
+
+        $validator = Validator::make(['store' => $values, 'desc' => $desc], $rules, [], $names);
+        if ($validator->fails()) {
+            // The field may be in the tab of another language: say it where it is always seen too.
+            $this->notify('error', $validator->errors()->first());
+
+            throw new ValidationException($validator);
+        }
     }
 
     /**

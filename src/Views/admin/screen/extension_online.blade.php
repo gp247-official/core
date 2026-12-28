@@ -402,7 +402,7 @@
                                     @if ($showLicense)
                                         {{-- Per-plugin license input — hidden until the key icon is clicked --}}
                                         <div id="lic-row-{{ $extension['key'] }}" class="mt-2 hidden items-center justify-end gap-1.5">
-                                            <input type="text" id="lic-{{ $extension['key'] }}" value="{{ $licenseValue }}"
+                                            <input type="text" id="lic-{{ $extension['key'] }}" value="{{ $licenseValue }}" data-version="{{ $extension['version'] ?? '' }}"
                                                 placeholder="{{ gp247_language_render('admin.extension.license_placeholder') }}"
                                                 title="{{ gp247_language_render('admin.extension.license_label') }}"
                                                 class="w-40 rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 focus:border-brand-500 focus:outline-none dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200">
@@ -586,7 +586,7 @@
             const res = await fetch(_installUrl, {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                body: new URLSearchParams({ _token: _csrf, key, license, paid: 1 }),
+                body: new URLSearchParams({ _token: _csrf, key, license, paid: 1, version: input.dataset.version || '' }),
             });
             const data = await res.json();
             if (parseInt(data.error) === 0) {
@@ -621,7 +621,7 @@
             const res  = await fetch(_saveLicenseUrl, {
                 method: 'POST',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                body: new URLSearchParams({ _token: _csrf, key, license }),
+                body: new URLSearchParams({ _token: _csrf, key, license, version: input ? (input.dataset.version || '') : '' }),
             });
             const data = await res.json();
             if (parseInt(data.error) === 0) {

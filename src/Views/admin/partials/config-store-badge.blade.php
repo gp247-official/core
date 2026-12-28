@@ -15,7 +15,9 @@
 --}}
 @if (!empty($subStoreScope))
     <div class="mt-1 flex items-center gap-2">
-        @if ($this->isInherited($key))
+        @if ($this->isInherited($key) && !$this->inheritsShared($key))
+            <span class="text-xs text-gray-400 dark:text-gray-500">{{ gp247_language_quickly('admin.store.value_not_set', 'Not set for this store') }}</span>
+        @elseif ($this->isInherited($key))
             <span class="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">{{ gp247_language_quickly('admin.store.value_inherited', 'Inherited from shared') }}</span>
         @else
             {{-- Overridden for this store: a single reset action (icon + label) that

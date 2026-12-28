@@ -154,6 +154,20 @@ return [
         // a callable here (Provider.php, when active) that resolves + permission-checks
         // the selected store. ADR multi-store_admin-store-scope-seam.
         'store_resolver'      => null,
+        // Seam: types of admin notices (ADR admin-shell_notice-type-registry). Shape:
+        //   ['<type>' => ['screen' => '<admin GET route>', 'url' => [Class, 'method'],
+        //                 'store' => [Class, 'method'], 'icon' => 'fas fa-…']]
+        // `screen`: whoever may open it gets the notice (administrators and "view all" always do).
+        // `url` / `store`: given the type id, answer the record's admin URL / its store.
+        // Packages and plugins append their own types from their Provider.php.
+        'notice_types'        => [
+            'Plugins'   => ['icon' => 'fas fa-plug'],
+            'Templates' => ['icon' => 'fas fa-paint-brush'],
+            'Admin'     => ['icon' => 'fas fa-user-shield'],
+        ],
+        // Seam: on a multi-store site, a callable (array $adminIds, string $storeId): array that keeps
+        // the accounts looking after that store. Default null = everybody.
+        'notice_store_filter' => null,
         // Seam: header widgets. Default [] = header unchanged. Plugins runtime-append
         // Livewire component FQCNs (e.g. Pro store switcher). ADR admin-shell_header-widget-registry.
         'header_widgets'      => [],

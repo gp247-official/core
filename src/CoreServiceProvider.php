@@ -804,8 +804,9 @@ class CoreServiceProvider extends ServiceProvider
             ($storeId != GP247_STORE_ID_ROOT && (gp247_store_check_multi_partner_installed() ||  gp247_store_check_multi_store_installed()) && gp247_config('smtp_host')
                 && !\GP247\Core\Mail\SmtpHostGuard::internal((string) gp247_config('smtp_host')))
             ||
-            // Use smtp config from admin if root domain have smtp_mode enable
-            ($storeId == GP247_STORE_ID_ROOT && gp247_config_global('smtp_mode'))
+            // Use smtp config from admin if root domain have smtp_mode enable — and a server is
+            // entered: with an empty host every mail failed, while the mailer of .env may work.
+            ($storeId == GP247_STORE_ID_ROOT && gp247_config_global('smtp_mode') && trim((string) gp247_config('smtp_host')) !== '')
         ) {
             $smtpHost     = gp247_config('smtp_host');
             $smtpSecurity = gp247_config('smtp_security');

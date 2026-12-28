@@ -139,13 +139,7 @@
                             <button type="submit"
                                 class="flex w-full gap-3 px-4 py-3 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/50 {{ $notice->status ? '' : 'bg-blue-50/60 dark:bg-blue-900/10' }}">
                                 <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300">
-                                    @if (in_array($notice->type, ['gp247_order_created', 'gp247_order_success', 'gp247_order_update_status']))
-                                        <i class="fas fa-cart-plus"></i>
-                                    @elseif (in_array($notice->type, ['gp247_customer_created']))
-                                        <i class="fas fa-users"></i>
-                                    @else
-                                        <i class="far fa-bell"></i>
-                                    @endif
+                                    <i class="{{ \GP247\Core\AdminShell\Support\NoticeTypes::icon((string) $notice->type) }}"></i>
                                 </span>
                                 <span class="min-w-0">
                                     <span class="block text-gray-700 dark:text-gray-200">{{ gp247_content_render($notice->content) }}</span>

@@ -229,4 +229,20 @@ class CustomFieldValidationTest extends TestCase
         $this->assertSame('value', $detail->text);
         $this->assertNotEmpty((string) $detail->id, 'The detail row must receive a generated id.');
     }
+
+    /** @aidlc-story US-CMP-custom-field-typed-everywhere */
+    public function test_a_less_than_sign_is_kept_and_a_tag_is_not(): void
+    {
+        $type = $this->entityType();
+        $code = 'zz_lt_' . uniqid();
+        $this->makeDefinition($type, $code);
+        $id = 'zz-' . uniqid();
+
+        foreach (['width <50cm and a < b' => 'width <50cm and a < b', 'x <b>bold</b> <script>y</script>' => 'x bold y', 'ends with <' => 'ends with <', 'cut <img src=x' => 'cut',
+            "a <\x00b>x" => 'a x', "a <\u{E000}b>x" => 'a x', "a <\xffb>x" => 'a',
+            'a <<b>script>x' => 'a script>x', 'a <<<b><i></i>img src=x>' => 'a img src=x>', '<<b>/p>z' => '/p>z'] as $typed => $kept) {
+            gp247_custom_field_update([$code => $typed], $id, $type);
+            $this->assertSame($kept, \GP247\Core\Models\AdminCustomFieldDetail::where('rel_id', $id)->value('text'), $typed);
+        }
+    }
 }

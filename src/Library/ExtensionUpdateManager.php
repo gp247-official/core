@@ -346,20 +346,21 @@ class ExtensionUpdateManager
     /**
      * Verify a per-plugin license against the marketplace at entry time.
      *
-     * Unlike the update-time check, no target version is sent — the server just
-     * confirms the key belongs to this plugin and reports the covered expiry.
+     * The server confirms the key belongs to this plugin and reports the covered expiry; when
+     * the version about to be installed is given, also that the license covers that version.
      * Degrades softly: an unreachable server yields checked=false (unverified).
      *
      * @param string $type    'Plugins' or 'Templates'.
      * @param string $key     Extension key.
      * @param string $license License key entered by the admin.
+     * @param string|null $version Version the license is meant for, when known.
      * @return array{valid:bool, reason:string, expire:?string, checked:bool}
      *
      * @aidlc-unit plugin-manager
-     * @aidlc-story US-PLG-005
+     * @aidlc-story US-PLG-005, US-PLG-license-kept
      * @aidlc-adr plugin-manager_per-plugin-license
      */
-    public function verifyLicense(string $type, string $key, string $license): array
+    public function verifyLicense(string $type, string $key, string $license, ?string $version = null): array
     {
         if (trim($license) === '') {
             return ['valid' => false, 'reason' => 'required', 'expire' => null, 'checked' => true];
@@ -375,7 +376,7 @@ class ExtensionUpdateManager
                 ->post(config('gp247-config.env.GP247_LIBRARY_API').'/license/validate', [
                     'key'     => $key,
                     'license' => $license,
-                ]);
+                ] + ((string) $version !== '' ? ['version' => $version] : []));
 
             $body = $response->json();
             if ($response->successful() && ($body['status'] ?? '') === 'success') {
