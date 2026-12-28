@@ -716,6 +716,19 @@ abstract class ResourcePanel extends GP247AdminComponent
     }
 
     /**
+     * Last question before a valid form is written, asked after the right and the rules were
+     * checked. A screen that needs another confirmation returns false and saves again later.
+     *
+     * @return bool True to write now.
+     *
+     * @aidlc-story US-RBAC-confirm-password-before-access-change
+     */
+    protected function confirmsSave(): bool
+    {
+        return true;
+    }
+
+    /**
      * Authorize, validate, sanitise and persist the form; refresh + reset.
      *
      * @return void
@@ -738,6 +751,9 @@ abstract class ResourcePanel extends GP247AdminComponent
             $messages['formStoreId.exists']   = gp247_language_render('admin.store.select_store_required');
         }
         $this->validate($rules, $messages);
+        if (!$this->confirmsSave()) {
+            return;
+        }
         // richFields are excluded so admin-authored rich HTML isn't escaped.
         $this->persist(gp247_text_plain($this->form, $this->richFields));
 

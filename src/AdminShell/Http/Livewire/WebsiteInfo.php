@@ -16,6 +16,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 
 /**
  * Website information (store_info) screen (ADR-005), the modern Livewire port of
@@ -64,6 +65,15 @@ class WebsiteInfo extends GP247AdminComponent
 
     /** @var array<string, array<string, string>> Descriptions keyed by lang => field. */
     public array $desc = [];
+
+    /**
+     * Fingerprint of every field as it was loaded: save() writes only what was changed since, so a
+     * tab left open does not put back values somebody else changed. Kept server-side (locked).
+     *
+     * @var array<string, string>
+     */
+    #[Locked]
+    public array $loaded = [];
 
     /**
      * Template key awaiting confirmation. Set when Save finds a different template
@@ -190,6 +200,39 @@ class WebsiteInfo extends GP247AdminComponent
                 $this->desc[$code][$field] = (string) ($descriptions[$code][$field] ?? '');
             }
         }
+        $this->loaded = $this->fingerprints();
+    }
+
+    /**
+     * @return array<string, string> "store.<field>" and "desc.<lang>.<field>" => hash of the value on screen.
+     *
+     * @aidlc-story US-admin-shell-website-info-changed-only
+     */
+    private function fingerprints(): array
+    {
+        $marks = [];
+        foreach ($this->store as $field => $value) {
+            $marks['store.' . $field] = sha1((string) $value);
+        }
+        foreach ($this->desc as $code => $texts) {
+            foreach ((array) $texts as $field => $value) {
+                $marks['desc.' . $code . '.' . $field] = sha1((string) $value);
+            }
+        }
+
+        return $marks;
+    }
+
+    /**
+     * @param string $path  "store.<field>" or "desc.<lang>.<field>".
+     * @param mixed  $value Value on screen.
+     * @return bool Whether it differs from what was loaded (true when it was not loaded).
+     *
+     * @aidlc-story US-admin-shell-website-info-changed-only
+     */
+    private function changedOnScreen(string $path, $value): bool
+    {
+        return ($this->loaded[$path] ?? null) !== sha1((string) $value);
     }
 
     /**
@@ -272,6 +315,9 @@ class WebsiteInfo extends GP247AdminComponent
 
         $values = [];
         foreach ($fields as $field) {
+            if (!$this->changedOnScreen('store.' . $field, $this->store[$field] ?? '')) {
+                continue;
+            }
             $values[$field] = gp247_text_plain((string) ($this->store[$field] ?? ''));
         }
 
@@ -304,6 +350,8 @@ class WebsiteInfo extends GP247AdminComponent
             }
             $this->saveDescriptions($storeId);
         });
+        // A template waiting for its confirmation is not saved yet: it stays "changed".
+        $this->loaded = array_diff_key($this->fingerprints(), $template === '' ? [] : ['store.template' => true]);
 
         $current = (string) (AdminStore::where('id', $storeId)->value('template') ?? '');
         if (in_array('template', $fields, true) && $template !== '' && $template !== $current) {
@@ -390,16 +438,21 @@ class WebsiteInfo extends GP247AdminComponent
     private function saveDescriptions($storeId): void
     {
         foreach (array_keys($this->languages()) as $code) {
-            $row = [];
+            $row = $all = [];
             foreach (self::DESC_FIELDS as $field) {
                 $value = (string) ($this->desc[$code][$field] ?? '');
                 // WHY: rich HTML fields keep their markup (raw); plain-text fields are XSS-cleaned.
-                $row[$field] = in_array($field, self::RICH_FIELDS, true) ? $value : gp247_text_plain($value);
+                $all[$field] = in_array($field, self::RICH_FIELDS, true) ? $value : gp247_text_plain($value);
+                if ($this->changedOnScreen("desc.$code.$field", $value)) {
+                    $row[$field] = $all[$field];
+                }
             }
 
-            AdminStoreDescription::where('store_id', $storeId)->where('lang', $code)->exists()
-                ? AdminStoreDescription::where('store_id', $storeId)->where('lang', $code)->update($row)
-                : AdminStoreDescription::insert(['store_id' => $storeId, 'lang' => (string) $code] + $row);
+            if (!AdminStoreDescription::where('store_id', $storeId)->where('lang', $code)->exists()) {
+                AdminStoreDescription::insert(['store_id' => $storeId, 'lang' => (string) $code] + $all);
+            } elseif ($row !== []) {
+                AdminStoreDescription::where('store_id', $storeId)->where('lang', $code)->update($row);
+            }
         }
     }
 
@@ -443,6 +496,7 @@ class WebsiteInfo extends GP247AdminComponent
         $this->preChangeBlocked = null;
         $this->activateTemplate($this->pendingTemplate);
         $this->store['template'] = $this->pendingTemplate;
+        $this->loaded['store.template'] = sha1($this->store['template']);
         $this->pendingTemplate = null; // closes the modal via the client bridge
         $this->notify('success', gp247_language_render('admin.setting_saved'));
     }
@@ -461,6 +515,7 @@ class WebsiteInfo extends GP247AdminComponent
     public function cancelTemplateSwitch(): void
     {
         $this->store['template'] = (string) (AdminStore::where('id', $this->storeId())->value('template') ?? '');
+        $this->loaded['store.template'] = sha1($this->store['template']);
         $this->pendingTemplate = null; // closes the modal via the client bridge
         $this->preChangeBlocked = null;
     }

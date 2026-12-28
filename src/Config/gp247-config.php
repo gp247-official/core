@@ -193,6 +193,10 @@ return [
         // ADR admin-shell_performance-cache-screen.
         'cache_actions' => [],
 
+        // Seam: tables whose own form shows and saves custom fields. The Custom field screen offers
+        // them first; packages and plugins append theirs (table name with its prefix).
+        'custom_field_types' => [],
+
          // Default, all tables have prefix GP247_DB_PREFIX can be customized add new fields.
         'schema_customize' => env('GP247_ADMIN_SCHEMA_CUSTOMIZE', ''), //List tables can be customized add new fields, ex: 'table1,table2'
 

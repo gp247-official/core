@@ -211,4 +211,5 @@
     </button>
 </div>
 @endif
+    @include('gp247-admin::partials.access-step-up')
 </div>

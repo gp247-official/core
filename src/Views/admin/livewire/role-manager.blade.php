@@ -108,4 +108,5 @@
         <div class="mt-4">{{ $rows->links('gp247-admin::partials.pagination') }}</div>
     </x-gp247::card>
 
+    @include('gp247-admin::partials.access-step-up')
 </div>

@@ -25,6 +25,12 @@ class RoleManagerTest extends TestCase
     use DatabaseTransactions;
     use InteractsWithAdminUser;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->identityConfirmed();
+    }
+
     public function test_creates_role_and_syncs_permissions(): void
     {
         $this->asUser(administrator: true);

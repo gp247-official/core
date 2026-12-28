@@ -1024,7 +1024,7 @@ abstract class ConfigForm extends GP247AdminComponent
             if (function_exists('gp247_report')) {
                 gp247_report('[ConfigForm] readiness() of ' . static::class . ' failed: ' . $e->getMessage());
             }
-            $items = [ReadinessCheck::warning('readiness', gp247_language_quickly('admin.config_form.readiness_failed', 'Could not check the conditions this plugin needs. See the system log.'))];
+            $items = [ReadinessCheck::warning('readiness', gp247_language_quickly('admin.config_form.readiness_failed', 'Could not check whether everything needed is in place. See the system log.'))];
         }
         // WHY plain usort: it is stable since PHP 8, so items of one level keep the plugin's order.
         usort($items, static fn (ReadinessCheck $a, ReadinessCheck $b): int => $a->weight() <=> $b->weight());

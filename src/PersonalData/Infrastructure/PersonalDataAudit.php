@@ -5,8 +5,8 @@ namespace GP247\Core\PersonalData\Infrastructure;
 use GP247\Core\Models\AdminLog;
 
 /**
- * A row in the admin operation log for each re-confirmation before an erasure (passed,
- * refused, throttled), so a failed attempt to erase a customer leaves a trace. Only a result
+ * A row in the admin operation log for each re-confirmation (passed, refused, throttled)
+ * before an erasure or a change of admin access, so a failed attempt leaves a trace. Only a result
  * and a reason code are written — never the typed password or customer data.
  *
  * @aidlc-unit personal-data-registry
@@ -23,9 +23,11 @@ final class PersonalDataAudit
      * @param string               $event   e.g. step_up.
      * @param string               $result  ok | refused | throttled.
      * @param array<string, mixed> $context Only reason / retry_after are kept.
+     * @param string               $area    Path segment of the row (which feature asked).
+     * @param string               $method  Method column of the row.
      * @return void
      */
-    public static function record(string $event, string $result, array $context = []): void
+    public static function record(string $event, string $result, array $context = [], string $area = 'personal-data', string $method = self::METHOD): void
     {
         try {
             $user = function_exists('admin') ? admin()->user() : null;
@@ -37,8 +39,8 @@ final class PersonalDataAudit
             }
             AdminLog::create([
                 'user_id' => $user !== null ? (string) $user->getAuthIdentifier() : self::NO_ADMIN_ID,
-                'path' => mb_substr(GP247_ADMIN_PREFIX . '/personal-data/' . $event, 0, 255),
-                'method' => self::METHOD,
+                'path' => mb_substr(GP247_ADMIN_PREFIX . '/' . $area . '/' . $event, 0, 255),
+                'method' => $method,
                 'ip' => (string) (gp247_get_real_ip_client() ?? ''),
                 'user_agent' => mb_substr((string) request()->header('User-Agent', ''), 0, 255),
                 'input' => (string) json_encode($input, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR),

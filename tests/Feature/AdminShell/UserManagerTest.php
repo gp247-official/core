@@ -24,6 +24,12 @@ class UserManagerTest extends TestCase
     use DatabaseTransactions;
     use InteractsWithAdminUser;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->identityConfirmed();
+    }
+
     private const PASSWORD = 'Password123!';
 
     /**

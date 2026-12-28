@@ -13,6 +13,7 @@
       - needsCode (bool): ask for the second-step code too.
       - error (string|null): the trait's $stepUpError.
       - minutes (int): validity shown in the help line.
+      - help (string): language key of the help line (takes :minutes).
       - doneEvent (string): browser event the trait sends once confirmed (the box removes itself).
       - testid (string): prefix of the data-testid attributes.
 --}}
@@ -21,6 +22,7 @@
     'needsCode' => false,
     'error' => null,
     'minutes' => 5,
+    'help' => 'admin.step_up.help',
     'doneEvent' => 'gp247-step-up-done',
     'testid' => 'step-up',
 ])
@@ -35,7 +37,7 @@
                 <button type="button" wire:click="cancelStepUp" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" aria-label="{{ gp247_language_render('admin.step_up.cancel') }}">&times;</button>
             </div>
             <form wire:submit="confirmStepUp" class="space-y-4 p-5">
-                <p class="text-sm text-gray-600 dark:text-gray-300">{{ gp247_language_render('admin.step_up.help', ['minutes' => $minutes]) }}</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300">{{ gp247_language_render($help, ['minutes' => $minutes]) }}</p>
                 <x-gp247::input type="password" name="stepUpPassword" wire:model="stepUpPassword" autocomplete="current-password"
                     :label="gp247_language_render('admin.step_up.password')" data-testid="{{ $testid }}-password" />
                 @if ($needsCode)

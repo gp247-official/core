@@ -9,6 +9,7 @@ use GP247\Core\AdminShell\Infrastructure\UniqueIgnoringCase;
 use GP247\Core\Models\AdminPermission;
 use GP247\Core\Models\AdminRole;
 use GP247\Core\Models\AdminUser;
+use GP247\Core\Support\StepUp\Concerns\ConfirmsAccessChange;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 
@@ -27,6 +28,7 @@ use Illuminate\Validation\ValidationException;
 class RoleManager extends ResourcePanel
 {
     use HasValidationLabels;
+    use ConfirmsAccessChange;
 
     protected ?string $permission = 'admin_role';
 
@@ -201,6 +203,33 @@ class RoleManager extends ResourcePanel
             : mb_strtolower($slug);
 
         parent::save();
+    }
+
+    /**
+     * @return string
+     */
+    protected function stepUpView(): string
+    {
+        return $this->panelView();
+    }
+
+    /**
+     * Members added to the administrator role get everything: ask who is saving.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-RBAC-confirm-password-before-access-change
+     */
+    protected function confirmsSave(): bool
+    {
+        $role = $this->storedRole();
+        if ($role?->slug !== 'administrator') {
+            return true;
+        }
+        // An answer nobody can give is said before the password is asked.
+        $this->assertAdministratorsKept($role, array_map('strval', (array) ($this->form['administrators'] ?? [])));
+
+        return $this->requireStepUp('save');
     }
 
     /**

@@ -6,6 +6,7 @@ use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Infrastructure\StoreConfigForm;
 use GP247\Core\Mail\SmtpHostGuard;
 use GP247\Core\Models\AdminConfig;
+use GP247\Core\Support\StepUp\Concerns\ConfirmsAccessChange;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +26,8 @@ use Illuminate\Validation\ValidationException;
  */
 class EmailSettingsForm extends StoreConfigForm
 {
+    use ConfirmsAccessChange;
+
     protected ?string $permission = 'admin_config';
 
     /** @var bool Whether outgoing mail uses SMTP (global config `smtp_mode`). */
@@ -223,6 +226,14 @@ class EmailSettingsForm extends StoreConfigForm
     }
 
     /**
+     * @return string
+     */
+    protected function stepUpView(): string
+    {
+        return 'gp247-admin::livewire.email-settings';
+    }
+
+    /**
      * Whether the current user may save this form (hides the button; save() enforces it).
      *
      * @return bool
@@ -296,6 +307,10 @@ class EmailSettingsForm extends StoreConfigForm
         $this->authorizeAction('update');
         $this->refuseInternalServer();
         $this->requirePasswordForNewServer();
+        // Password reset links travel through this server: ask who is saving, before any write.
+        if (!$this->requireStepUp('save')) {
+            return;
+        }
 
         // smtp_mode is a single GLOBAL switch ("does this site use SMTP at all?")
         // managed only at the base (root) scope. A sub-store Save never touches it, so

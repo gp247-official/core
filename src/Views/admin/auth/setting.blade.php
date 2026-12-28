@@ -79,6 +79,17 @@
                 @error('password_confirmation')<p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>@enderror
             </div>
 
+            <div>
+                <label for="current_password" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">{{ gp247_language_quickly('admin.user.current_password', 'Current password') }}</label>
+                <input id="current_password" name="current_password" type="password" autocomplete="current-password" data-testid="admin-setting-current-password"
+                    class="{{ $input }}{{ $errors->has('current_password') ? $err : $base }}">
+                @error('current_password')
+                    <p class="mt-1 text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+                @else
+                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">{{ gp247_language_quickly('admin.user.current_password_help', 'Needed only when you change the password or the e-mail.') }}</p>
+                @enderror
+            </div>
+
             @if ($roleIds)
                 <div>
                     <span class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">{{ gp247_language_render('admin.user.select_roles') }}</span>

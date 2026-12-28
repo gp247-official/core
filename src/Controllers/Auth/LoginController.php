@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\Validator;
 use GP247\Core\Controllers\PasswordValidationTrait;
 use GP247\Core\Support\LoginThrottle;
 use GP247\Core\Support\Password\LegacyEncodedPassword;
+use GP247\Core\Support\StepUp\AccessStepUp;
+use GP247\Core\Support\StepUp\StepUpGate;
+use GP247\Core\PersonalData\Infrastructure\PersonalDataAudit;
+use Illuminate\Support\Facades\RateLimiter;
 
 class LoginController extends RootAdminController
 {
@@ -141,6 +145,42 @@ class LoginController extends RootAdminController
             ->with($data);
     }
 
+    /** Fields of the account form never sent back to the browser. */
+    private const PASSWORD_FIELDS = ['password', 'password_confirmation', 'current_password'];
+
+    /**
+     * Whether the person at the keyboard knows the password of the signed-in account. WHY: whoever
+     * finds an open session could otherwise give the account a password of their own and answer
+     * every later "confirm it is you" with it. Wrong answers share the limit of that question.
+     *
+     * @param AdminUser $user
+     * @param string    $typed
+     * @return string|null Why not, or null when the password is right.
+     *
+     * @aidlc-story US-RBAC-confirm-password-before-access-change
+     */
+    private function currentPasswordError(AdminUser $user, #[\SensitiveParameter] string $typed): ?string
+    {
+        if ($typed === '') {
+            return gp247_language_quickly('admin.user.current_password_required', 'Enter your current password to change the password or the e-mail.');
+        }
+        $key = AccessStepUp::THROTTLE . $user->getAuthIdentifier();
+        if (RateLimiter::tooManyAttempts($key, StepUpGate::MAX_ATTEMPTS)) {
+            PersonalDataAudit::record('account_setting', 'throttled', [], 'access', 'ACCESS');
+
+            return gp247_language_render('admin.step_up.throttled', ['seconds' => RateLimiter::availableIn($key)]);
+        }
+        if (!LegacyEncodedPassword::matchesEitherForm($typed, (string) $user->password)) {
+            RateLimiter::hit($key, StepUpGate::DECAY_SECONDS);
+            PersonalDataAudit::record('account_setting', 'refused', ['reason' => 'wrong_password'], 'access', 'ACCESS');
+
+            return gp247_language_render('admin.step_up.wrong_password');
+        }
+        RateLimiter::clear($key);
+
+        return null;
+    }
+
     public function putSetting()
     {
         $user = admin()->user();
@@ -161,7 +201,7 @@ class LoginController extends RootAdminController
         if ($validator->fails()) {
             return redirect()->back()
                 ->withErrors($validator)
-                ->withInput();
+                ->withInput(request()->except(self::PASSWORD_FIELDS));
         }
         // WHY the raw input: a password is hashed exactly as typed, never through gp247_clean()
         // (NFR-SEC-credential-verbatim) — the cleaned form made passwords with & < > " unusable.
@@ -174,7 +214,20 @@ class LoginController extends RootAdminController
         if ($mustChange && ($typedPassword === '' || LegacyEncodedPassword::matchesEitherForm($typedPassword, (string) $user->password))) {
             return redirect()->back()
                 ->withErrors(['password' => gp247_language_render('admin.password_change_required')])
-                ->withInput();
+                ->withInput(request()->except(self::PASSWORD_FIELDS));
+        }
+        $mayChangeEmail = $user->isRole('administrator');
+        // WHY the e-mail too: password reset links go to it.
+        if ($typedPassword !== '' || ($mayChangeEmail && strcasecmp(trim((string) ($data['email'] ?? '')), (string) $user->email) !== 0)) {
+            $problem = $this->currentPasswordError($user, (string) ($dataOrigin['current_password'] ?? ''));
+            if ($problem !== null) {
+                // A form published before this field existed has no place for its error: say it at the password.
+                $field = array_key_exists('current_password', $dataOrigin) ? 'current_password' : 'password';
+
+                return redirect()->back()
+                    ->withErrors([$field => $problem])
+                    ->withInput(request()->except(self::PASSWORD_FIELDS));
+            }
         }
         //Edit
 
@@ -183,7 +236,7 @@ class LoginController extends RootAdminController
             'avatar' => $data['avatar'],
         ];
 
-        if (admin()->user()->isRole('administrator')) {
+        if ($mayChangeEmail) {
             $dataUpdate['email'] = $data['email'];
         }
         if ($typedPassword !== '') {

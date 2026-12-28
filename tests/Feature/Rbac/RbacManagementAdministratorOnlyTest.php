@@ -163,6 +163,7 @@ class RbacManagementAdministratorOnlyTest extends TestCase
     public function test_an_administrator_can_still_manage_other_accounts_and_roles(): void
     {
         $this->actingAs($this->account('zz_admin_ok', roles: [$this->role('administrator')]), 'admin');
+        $this->identityConfirmed();
         $colleague = $this->account('zz_colleague_ok');
         $role = AdminRole::create(['name' => 'ZZ Editors', 'slug' => 'zz.editors']);
 

@@ -31,9 +31,9 @@ final class AlertLanguage
             'admin.alerts.passed_count' => ['en' => ':count other checks passed', 'vi' => ':count mục khác ổn', 'ja' => 'その他 :count 件は問題ありません'],
             'admin.alerts.all_ok' => ['en' => 'Nothing needs your attention', 'vi' => 'Không có gì cần xử lý', 'ja' => '対応が必要な項目はありません'],
             'admin.alerts.all_ok_detail' => ['en' => 'All :count checks passed', 'vi' => ':count mục kiểm tra đều ổn', 'ja' => ':count 件すべての確認に問題ありません'],
-            'admin.alerts.summary_critical' => ['en' => 'Critical security issues: :count', 'vi' => 'Lỗi bảo mật nghiêm trọng: :count', 'ja' => '重大なセキュリティ問題: :count 件'],
+            'admin.alerts.summary_critical' => ['en' => 'Critical issues: :count', 'vi' => 'Vấn đề nghiêm trọng: :count', 'ja' => '重大な問題: :count 件'],
             'admin.alerts.summary_review' => ['en' => 'Settings to review: :count — nothing critical', 'vi' => 'Cấu hình cần xem lại: :count — không có lỗi nghiêm trọng', 'ja' => '確認が必要な設定: :count 件 — 重大な問題はありません'],
-            'admin.alerts.summary_ok' => ['en' => 'All :count security checks passed', 'vi' => 'Tất cả :count mục kiểm tra đều đạt', 'ja' => ':count 件のセキュリティ確認にすべて合格しました'],
+            'admin.alerts.summary_ok' => ['en' => 'All :count checks passed', 'vi' => 'Tất cả :count mục kiểm tra đều đạt', 'ja' => ':count 件すべての確認に合格しました'],
             'admin.alerts.and_more' => ['en' => 'and :count more', 'vi' => 'và :count mục khác', 'ja' => 'ほか :count 件'],
             'admin.alerts.view_all' => ['en' => 'View all alerts', 'vi' => 'Xem tất cả cảnh báo', 'ja' => 'すべてのアラートを表示'],
             'admin.alerts.details' => ['en' => 'Details', 'vi' => 'Chi tiết', 'ja' => '詳細'],
@@ -91,6 +91,11 @@ final class AlertLanguage
                 'en' => 'The cache table holds :count expired rows that have not been cleaned yet.',
                 'vi' => 'Bảng cache còn :count dòng đã hết hạn chưa được dọn.',
                 'ja' => 'キャッシュテーブルに未削除の期限切れ行が :count 件あります。',
+            ],
+            'admin.alerts.cache_store_failover' => [
+                'en' => 'When the cache store fails, the site falls back to one that keeps nothing (:store): sign-in limits stop working and old data can come back.',
+                'vi' => 'Khi bộ nhớ cache lỗi, site chuyển sang loại không giữ dữ liệu (:store): giới hạn đăng nhập ngừng hoạt động và dữ liệu cũ có thể quay lại.',
+                'ja' => 'キャッシュに障害が起きると、データを保持しないストア（:store）に切り替わります。ログイン試行の制限が効かなくなり、古いデータが戻ることがあります。',
             ],
             'admin.alerts.cache_store_ok' => ['en' => 'The cache store keeps data between requests', 'vi' => 'Bộ nhớ cache giữ được dữ liệu giữa các request', 'ja' => 'キャッシュはリクエスト間でデータを保持しています'],
             'admin.alerts.default_admin_password' => [

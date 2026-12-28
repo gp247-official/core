@@ -49,6 +49,16 @@ class CacheStoreCheck implements AdminAlertCheck
             );
         }
 
+        $volatile = $driver === 'failover' ? $this->volatileFallback((array) config('cache.stores.' . $name . '.stores', [])) : null;
+        if ($volatile !== null) {
+            return AdminAlert::warning(
+                $this->key(),
+                HealthText::t('admin.alerts.cache_store_failover', ['store' => $volatile]),
+                "CACHE_STORE=" . $name . " falls back to '" . $volatile . "', which forgets everything after the request - replace it with a store that keeps data (database, file, redis)",
+                docUrl: HealthText::doc('cache-system', 'system'),
+            );
+        }
+
         $expired = CacheTablePruner::expiredCount(self::BACKLOG_WARN + 1);
         if ($expired === null) {
             return AdminAlert::ok($this->key(), HealthText::t('admin.alerts.cache_store_ok'), $driver . ' driver');
@@ -62,5 +72,23 @@ class CacheStoreCheck implements AdminAlertCheck
         }
 
         return AdminAlert::ok($this->key(), HealthText::t('admin.alerts.cache_store_ok'), 'database driver, ' . $expired . ' expired row(s) waiting');
+    }
+
+    /**
+     * While the main store is down, locks and sign-in limits would live for one request only, and
+     * values deleted meanwhile come back with the main store.
+     *
+     * @param array<int, mixed> $stores Stores of the failover driver, in order.
+     * @return string|null Name of the first one that keeps nothing.
+     */
+    private function volatileFallback(array $stores): ?string
+    {
+        foreach ($stores as $store) {
+            if (is_string($store) && in_array((string) config('cache.stores.' . $store . '.driver'), ['array', 'null'], true)) {
+                return $store;
+            }
+        }
+
+        return null;
     }
 }

@@ -75,7 +75,7 @@
         <div data-testid="config-form-readiness" class="mb-4 rounded-xl border p-4 {{ $box }}">
             @if ($pending === [])
                 <p data-testid="config-form-readiness-all-ok" class="text-sm font-medium text-green-700 dark:text-green-300">
-                    <i class="fas fa-circle-check"></i> {{ gp247_language_quickly('admin.config_form.readiness_all_ok', 'Everything this plugin needs is in place.') }}
+                    <i class="fas fa-circle-check"></i> {{ gp247_language_quickly('admin.config_form.readiness_all_ok', 'Everything needed is in place.') }}
                 </p>
             @else
                 <p class="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-200">

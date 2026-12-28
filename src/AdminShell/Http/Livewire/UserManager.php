@@ -11,6 +11,7 @@ use GP247\Core\Controllers\PasswordValidationTrait;
 use GP247\Core\Models\AdminPermission;
 use GP247\Core\Models\AdminRole;
 use GP247\Core\Models\AdminUser;
+use GP247\Core\Support\StepUp\Concerns\ConfirmsAccessChange;
 use Illuminate\Contracts\View\View;
 
 /**
@@ -30,6 +31,7 @@ class UserManager extends ResourcePanel
 {
     use PasswordValidationTrait;
     use HasValidationLabels;
+    use ConfirmsAccessChange;
 
     protected ?string $permission = 'admin_user';
 
@@ -236,8 +238,31 @@ class UserManager extends ResourcePanel
         try {
             parent::save();
         } finally {
-            $this->form['password'] = '';
+            // While the "confirm it is you" box is open the form is not saved yet: keep it as typed.
+            if (!$this->stepUpOpen) {
+                $this->form['password'] = '';
+            }
         }
+    }
+
+    /**
+     * @return string
+     */
+    protected function stepUpView(): string
+    {
+        return $this->panelView();
+    }
+
+    /**
+     * A new account, or another password for one, is a way in: ask who is saving.
+     *
+     * @return bool
+     *
+     * @aidlc-story US-RBAC-confirm-password-before-access-change
+     */
+    protected function confirmsSave(): bool
+    {
+        return $this->requireStepUp('save');
     }
 
     /**

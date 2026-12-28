@@ -15,7 +15,7 @@ use GP247\Core\PersonalData\Domain\SubjectLink;
  * Customer API tokens and sessions are declared by gp247/shop, which knows the customer model.
  *
  * @aidlc-unit personal-data-registry
- * @aidlc-story US-customer-privacy-declare-shop-data, US-personal-data-retention-admin-log
+ * @aidlc-story US-customer-privacy-declare-shop-data, US-personal-data-retention-admin-log, US-admin-shell-notice-retention
  * @aidlc-adr personal-data-registry_source-declaration
  */
 final class CoreSources
@@ -25,6 +25,7 @@ final class CoreSources
         'admin_user' => 'administrator accounts, not customers',
         'admin_password_resets' => 'reset links of administrator accounts',
         'admin_store' => "the shop's own contact details",
+        'admin_notice' => 'notices to administrators: a type, a record id and a label',
         'admin_log' => 'security record of administrator actions; kept for its retention period, never edited',
         'api_session' => "API sessions; the package owning the customer model (gp247/shop) declares its customers' sessions",
         'personal_access_tokens' => "API tokens; the package owning the customer model (gp247/shop) declares its customers' tokens",
@@ -56,6 +57,16 @@ final class CoreSources
         PersonalDataRegistry::retention(
             RetentionItem::rows('core.admin_log', 'admin_log')->days(365, 90, 3650)
                 ->describe('admin.personal_data.retention.item.admin_log', 'gp247/core', 80)
+        );
+        // Notices pile up with every order, one row per administrator. WHY by creation date: "mark all
+        // as read" touches every row again, so a reading date would keep the old ones forever.
+        PersonalDataRegistry::retention(
+            RetentionItem::rows('core.notices_read', 'admin_notice')->where(['status' => 1])->days(90, 7, 3650)
+                ->describe('admin.personal_data.retention.item.notices_read', 'gp247/core', 81)
+        );
+        PersonalDataRegistry::retention(
+            RetentionItem::rows('core.notices_unread', 'admin_notice')->where(['status' => 0])->days(365, 30, 3650)
+                ->describe('admin.personal_data.retention.item.notices_unread', 'gp247/core', 82)
         );
     }
 }

@@ -63,7 +63,7 @@ class CustomFieldForm extends FormComponent
     protected function rules(): array
     {
         return [
-            'form.type' => ['required', 'string', 'max:100', $this->keptWhenUsedRule('type')],
+            'form.type' => ['required', 'string', 'max:100', $this->knownTypeRule(), $this->keptWhenUsedRule('type')],
             'form.code' => ['required', 'string', 'max:100', $this->uniqueCodePerTypeRule()],
             'form.name' => ['required', 'string', 'max:250'],
             'form.option' => ['nullable', 'string', 'in:text,textarea,number,date,month,week,time,email,password,url,color,select,radio,checkbox', $this->keptWhenUsedRule('option')],
@@ -125,6 +125,44 @@ class CustomFieldForm extends FormComponent
             if (count($keys) !== count(array_unique($keys))) {
                 $fail(gp247_language_render('admin.custom_field.option_key_duplicate'));
             }
+        };
+    }
+
+    /**
+     * Tables a field may be made for: those with a form that shows custom fields first, then the
+     * other tables (a plugin may read them with gp247_custom_field_list()).
+     *
+     * @return array<int, string>
+     *
+     * @aidlc-story US-SADM-small-form-guards
+     */
+    private function types(): array
+    {
+        $tables = array_map('strval', gp247_custom_field_get_tables());
+        $supported = array_map('strval', (array) config('gp247-config.admin.custom_field_types', []));
+
+        return array_values(array_unique(array_merge(array_intersect($supported, $tables), $tables)));
+    }
+
+    /**
+     * A field for something that is not a table of the site would never show anywhere.
+     *
+     * @return \Closure Validation closure: fn(string $attribute, mixed $value, \Closure $fail): void
+     *
+     * @aidlc-story US-SADM-small-form-guards
+     */
+    private function knownTypeRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            $tables = $this->types();
+            // WHY []: the table list could not be read (gp247_custom_field_get_tables() reports it).
+            if ($tables === [] || in_array((string) $value, $tables, true)) {
+                return;
+            }
+            if ($this->editingId !== null && (string) AdminCustomField::find($this->editingId)?->type === (string) $value) {
+                return;
+            }
+            $fail(gp247_language_render('validation.in', ['attribute' => gp247_language_render('admin.custom_field.type')]));
         };
     }
 
@@ -244,7 +282,7 @@ class CustomFieldForm extends FormComponent
     public function render(): View
     {
         return view('gp247-admin::livewire.custom-field-form', [
-            'tables' => function_exists('gp247_custom_field_get_tables') ? gp247_custom_field_get_tables() : [],
+            'tables' => $this->types(),
         ])->layout('gp247-admin::layouts.admin', [
             'title' => $this->editingId !== null ? 'Edit Custom field' : 'New Custom field',
             'breadcrumb' => $this->listCrumb(),

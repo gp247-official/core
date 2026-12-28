@@ -59,7 +59,7 @@ class AdminPasswordChangeSessionTest extends TestCase
         $this->signIn($admin);
         $token = $admin->fresh()->remember_token;
 
-        $this->post(route('admin.post_setting'), ['name' => 'ZZ', 'avatar' => '', 'email' => $admin->email, 'password' => 'New#Secret456', 'password_confirmation' => 'New#Secret456'])
+        $this->post(route('admin.post_setting'), ['name' => 'ZZ', 'avatar' => '', 'email' => $admin->email, 'current_password' => 'Secret#123', 'password' => 'New#Secret456', 'password_confirmation' => 'New#Secret456'])
             ->assertSessionHasNoErrors();
 
         $this->assertTrue(password_verify('New#Secret456', $admin->fresh()->password));

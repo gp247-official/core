@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\DB;
 use GP247\Core\Support\TemplateSourceAudit;
 use GP247\Core\Support\PreChange\PreChange;
 use GP247\Core\Support\PreChange\PreChangeGate;
+use GP247\Core\Backup\Application\BackupFeature;
+use GP247\Core\Backup\Application\KeyService;
+use GP247\Core\Library\ExtensionDataUpdater;
+use GP247\Core\Support\Update\HomePageProbe;
+use GP247\Core\Support\Update\PendingUpgrades;
 
 /**
  * Orchestrate a safe post-`composer update` refresh for a live site: core-update,
@@ -26,7 +31,7 @@ use GP247\Core\Support\PreChange\PreChangeGate;
  * still warns and confirms (defaulting to "no").
  *
  * @aidlc-unit system-cli
- * @aidlc-story US-CLI-003
+ * @aidlc-story US-CLI-003, US-CLI-update-check-preview
  * @aidlc-adr system-cli_output-contract
  * @aidlc-adr system-cli_update-asset-publish
  */
@@ -100,6 +105,7 @@ class UpdateAll extends GP247Command
 
     /** @var string */
     protected $signature = 'gp247:update
+        {--check : Only list what the update would do (waiting upgrade steps, those that remove data, backup state); changes nothing}
         {--overwrite-lang : Also run gp247:language-update (overwrites edited translations)}
         {--skip-pre-change : Do not ask "before change" registrants (e.g. the backup snapshot) before updating}
         {--publish= : Re-publish assets/views by tag token, comma-separated: core-public,core-view,front-public,front-template,front-view,shop-view-admin,shop-view-front,all. Default: none. core-public and front-public are safe (compiled assets, regenerable); view/template tokens overwrite your customizations. "all" skips GP247Front targets on a site that uses another template (see gp247-docs cli/cli-install-update).}';
@@ -128,7 +134,17 @@ class UpdateAll extends GP247Command
             );
         }
 
+        if ($this->option('check')) {
+            return $this->preview();
+        }
+
         $done = [];
+
+        // WHY before the snapshot question: with a backup set up the snapshot answers it.
+        $removing = $this->askBeforeDataLoss();
+        if ($removing['stopped']) {
+            return $this->respondFailure('data_loss_declined', 'Stopped before updating: set up backups first (Admin > Backup), or run it again and accept.', ['removes_data' => $removing['steps'], 'completed' => $done]);
+        }
 
         // WHY after --publish validation: a typo must not cost a snapshot; WHY before
         // core-update: that is the first step that changes data (US-CLI-pre-change-hook).
@@ -212,7 +228,12 @@ class UpdateAll extends GP247Command
 
         $this->hintTemplatePrune();
 
-        return $this->respondSuccess(['completed' => $done, 'published' => $published, 'extension_data' => $extensionStep, 'pre_change' => $preChange['entries']]);
+        $home = HomePageProbe::run();
+        if ($home['warning'] !== null) {
+            $this->addWarning($home['warning']);
+        }
+
+        return $this->respondSuccess(['home_page' => $home, 'completed' => $done, 'published' => $published, 'extension_data' => $extensionStep, 'pre_change' => $preChange['entries']]);
     }
 
     /**
@@ -423,6 +444,109 @@ class UpdateAll extends GP247Command
             && $this->confirm($message.' Update anyway (no snapshot)?', false);
 
         return ['stopped' => !$continue, 'message' => $message, 'entries' => $outcome->toArray()];
+    }
+
+    /**
+     * Upgrade steps waiting on this site, for the packages that are installed.
+     *
+     * @return list<array{package: string, name: string, removes_data: bool, note: string}>
+     *
+     * @aidlc-story US-CLI-update-check-preview
+     */
+    protected function pendingUpgrades(): array
+    {
+        // The same folders the gp247:*-update commands run.
+        $dirs = ['core' => dirname(__DIR__) . '/Database/Migrations/upgrade'];
+        if ($this->frontInstalled()) {
+            $dirs['front'] = base_path('vendor/gp247/front/src/Admin/Database/Migrations/upgrade');
+        }
+        if ($this->shopInstalled()) {
+            $dirs['shop'] = base_path('vendor/gp247/shop/src/Admin/Database/Migrations/upgrade');
+        }
+        if ($this->getApplication()?->has('gp247:mcp-update')) {
+            $dirs['mcp'] = base_path('vendor/gp247/mcp/src/Database/Migrations/upgrade');
+        }
+
+        return (new PendingUpgrades($dirs))->all();
+    }
+
+    /**
+     * @return bool Whether a snapshot can be taken before the update.
+     */
+    protected function backupReady(): bool
+    {
+        try {
+            return BackupFeature::enabled() && app(KeyService::class)->isSetUp();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Say what the update would do, without doing it.
+     *
+     * @return int Exit code.
+     *
+     * @aidlc-story US-CLI-update-check-preview
+     */
+    private function preview(): int
+    {
+        $steps = $this->pendingUpgrades();
+        $backup = $this->backupReady();
+        $extensions = [];
+        try {
+            foreach ((new ExtensionDataUpdater)->pending() as $item) {
+                $extensions[] = $item['type'] . '/' . $item['key'] . ' ' . ($item['from'] ?? '?') . ' -> ' . $item['to'];
+            }
+        } catch (\Throwable $e) {
+            $this->addWarning('The extensions could not be checked: ' . $e->getMessage());
+        }
+
+        $this->info($steps === [] ? 'No upgrade step is waiting.' : count($steps) . ' upgrade step(s) waiting:');
+        foreach ($steps as $step) {
+            $line = '  - [' . $step['package'] . '] ' . $step['name'];
+            $step['removes_data']
+                ? $this->warn($line . '  REMOVES DATA' . ($step['note'] !== '' ? ' (' . $step['note'] . ')' : ''))
+                : $this->info($line);
+        }
+        foreach ($extensions as $extension) {
+            $this->info('  - [extension] ' . $extension);
+        }
+        $this->info('Backup: ' . ($backup ? 'set up - a snapshot is taken before the update' : 'not set up - an update cannot be undone'));
+        $this->info('Nothing was changed. Run the update with: php artisan gp247:update');
+
+        return $this->respondSuccess([
+            'checked' => true,
+            'steps' => $steps,
+            'extensions' => $extensions,
+            'backup_ready' => $backup,
+        ]);
+    }
+
+    /**
+     * An update that removes data cannot be undone without a backup: ask the person at the
+     * terminal; a script is only told, so an unattended update keeps working.
+     *
+     * @return array{stopped: bool, steps: list<string>}
+     *
+     * @aidlc-story US-CLI-update-check-preview
+     */
+    private function askBeforeDataLoss(): array
+    {
+        // A skipped snapshot protects nothing, whatever the site has set up.
+        $steps = $this->backupReady() && !$this->option('skip-pre-change') ? [] : array_column(array_filter($this->pendingUpgrades(), static fn (array $step): bool => $step['removes_data']), 'name');
+        if ($steps === []) {
+            return ['stopped' => false, 'steps' => []];
+        }
+        $message = 'This update removes old data and no backup is taken first, so it cannot be undone: ' . implode(', ', $steps);
+        if ($this->isJson() || !$this->input->isInteractive()) {
+            $this->addWarning($message);
+
+            return ['stopped' => false, 'steps' => $steps];
+        }
+        $this->warn($message);
+
+        return ['stopped' => !$this->confirm('Update anyway?', false), 'steps' => $steps];
     }
 
     private function hintTemplatePrune(): void

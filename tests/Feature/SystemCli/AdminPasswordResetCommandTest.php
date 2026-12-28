@@ -136,6 +136,27 @@ class AdminPasswordResetCommandTest extends TestCase
         $this->assertTrue(Hash::check(self::OLD_PASSWORD, AdminUser::where('username', self::USERNAME)->value('password')));
     }
 
+    public function test_the_username_is_found_whatever_its_letter_case_and_the_real_one_is_printed(): void
+    {
+        $this->owner();
+
+        $run = $this->reset(['username' => 'PwReset-OWNER', '--password' => 'Chosen-Owner-Pass-2026', '--force' => 1]);
+
+        $this->assertSame(0, $run['code']);
+        $this->assertStringContainsString('Username: ' . self::USERNAME, $run['output']);
+        $this->assertTrue(Hash::check('Chosen-Owner-Pass-2026', AdminUser::where('username', self::USERNAME)->value('password')));
+    }
+
+    public function test_a_forgot_password_link_sent_before_the_reset_stops_working(): void
+    {
+        $user = $this->owner();
+        $token = \Illuminate\Support\Facades\Password::broker('admin_password')->createToken($user);
+
+        $this->reset(['username' => self::USERNAME, '--password' => 'Chosen-Owner-Pass-2026', '--force' => 1]);
+
+        $this->assertFalse(\Illuminate\Support\Facades\Password::broker('admin_password')->tokenExists($user->fresh(), $token));
+    }
+
     public function test_an_unknown_username_is_refused_and_nothing_changes(): void
     {
         $this->owner();

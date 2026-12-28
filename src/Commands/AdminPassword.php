@@ -46,10 +46,17 @@ class AdminPassword extends GP247Command
     protected function handleGp247(): int
     {
         $username = (string) $this->argument('username');
-        $user = AdminUser::where('username', $username)->first();
+        $matches = $this->accounts($username);
+        if ($matches->count() > 1) {
+            // WHY no guess: with --force nobody would see which account was reset.
+            return $this->respondFailure('invalid_input', 'Several accounts differ only in letter case: ' . $matches->pluck('username')->implode(', ') . '. Type the username exactly.');
+        }
+        $user = $matches->first();
         if ($user === null) {
             return $this->respondFailure('user_not_found', 'No administrator account has the username "' . $username . '".');
         }
+
+        $username = (string) $user->username;
 
         // WHY the current policy, not the install defaults: the owner may have tightened it on the
         // Password policy screen, and every path that sets a password must follow it.
@@ -90,6 +97,21 @@ class AdminPassword extends GP247Command
             'password'         => $generated ? $plain : null,
             'sessions_revoked' => true,
         ]);
+    }
+
+    /**
+     * The account with exactly this username, else every account that differs only in letter case.
+     *
+     * @param string $username
+     * @return \Illuminate\Support\Collection<int, AdminUser>
+     */
+    private function accounts(string $username): \Illuminate\Support\Collection
+    {
+        // WHY compare in PHP: whether SQL tells "Admin" from "admin" depends on the collation.
+        $found = AdminUser::whereRaw('LOWER(username) = ?', [mb_strtolower($username)])->get();
+        $exact = $found->filter(static fn ($user): bool => (string) $user->username === $username)->values();
+
+        return $exact->isNotEmpty() ? $exact : $found->values();
     }
 
     /**

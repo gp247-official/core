@@ -72,6 +72,18 @@ class DoctorCacheStoreTest extends TestCase
     /**
      * @return void
      */
+    public function test_doctor_warns_when_the_backup_cache_store_forgets_everything(): void
+    {
+        config(['cache.default' => 'failover', 'cache.stores.failover' => ['driver' => 'failover', 'stores' => ['database', 'array']]]);
+        $this->assertSame(['warn', true], [$this->doctorRow()['status'], str_contains($this->doctorRow()['detail'], "'array'")]);
+
+        config(['cache.stores.failover.stores' => ['database', 'file']]);
+        $this->assertNotSame('warn', $this->doctorRow()['status'], 'two stores that keep data are fine');
+    }
+
+    /**
+     * @return void
+     */
     public function test_doctor_reports_the_backlog_of_expired_cache_rows(): void
     {
         config(['cache.default' => 'database']);

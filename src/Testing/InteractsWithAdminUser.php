@@ -4,6 +4,9 @@ namespace GP247\Core\Testing;
 
 use GP247\Core\AdminShell\Domain\AdminUserContract;
 use GP247\Core\AdminShell\Domain\AuthorizationException;
+use GP247\Core\Models\AdminUser;
+use GP247\Core\Support\StepUp\AccessStepUp;
+use GP247\Core\Support\StepUp\StepUpMark;
 
 /**
  * Shared helpers for admin-shell Livewire feature tests: bind a fake admin user
@@ -78,6 +81,28 @@ trait InteractsWithAdminUser
             AdminUserContract::class,
             static fn (): AdminUserContract => new FakeAdminUser($administrator, $viewAll, $uris),
         );
+    }
+
+    /**
+     * Answer the "confirm it is you" question in advance, for tests about something else: a
+     * signed-in account (one kept in memory when nobody is signed in) that has just confirmed.
+     *
+     * @return void
+     *
+     * @aidlc-story US-RBAC-confirm-password-before-access-change
+     */
+    private function identityConfirmed(): void
+    {
+        if (admin()->user() === null) {
+            $user = new AdminUser;
+            $user->forceFill(['id' => 'AU-IDENTITY-TEST', 'username' => 'identity-test']);
+            auth('admin')->setUser($user);
+        }
+        session()->put(AccessStepUp::SESSION_KEY, (new StepUpMark(
+            (string) admin()->user()->getAuthIdentifier(),
+            (string) session()->getId(),
+            now()->getTimestamp(),
+        ))->toArray());
     }
 
     /**
