@@ -17,13 +17,13 @@ use Illuminate\Support\Facades\Route as RouteFacade;
  * Authorize an admin REST API call like the admin screen it maps to.
  *
  * Usage on a route: `api.admin:<admin route name>` (after auth:admin-api). Steps:
- * active token owner → bind it to the "admin" guard for this request → RBAC of the
+ * active token owner, not waiting for a new password → bind it to the "admin" guard for this request → RBAC of the
  * mapped admin route → optional tenant fence → resolve the store the call works in.
  * Every failure denies (fail-closed): no mapping, unknown admin route, fence error,
  * resolver error.
  *
  * @aidlc-unit compat-foundation
- * @aidlc-story US-RBAC-api-route-permission, US-CMP-api-admin-store-scope, US-CMP-api-admin-access-log
+ * @aidlc-story US-RBAC-api-route-permission, US-CMP-api-admin-store-scope, US-CMP-api-admin-access-log, US-backup-restore-post-incident-mode
  * @aidlc-adr compat-foundation_rest-api-hardening
  */
 class ApiAdminAuthorize
@@ -45,6 +45,11 @@ class ApiAdminAuthorize
         }
         // WHY before the RBAC decision: refused attempts are part of the audit trail.
         ApiAdminLog::record($request, $user);
+
+        // Same rule as the admin screens: the account continues only with a new password.
+        if (!empty($user->password_change_required)) {
+            return ApiErrorResponder::respond(403, 'password_change_required', 'Choose a new password on the admin screen first');
+        }
 
         // WHY: the RBAC, store-resolver and plugin helpers read admin()->user(); setUser()
         // only sets it in memory for this request, it does not start or write a session.

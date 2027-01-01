@@ -128,6 +128,11 @@ final class LoginChallenges
             Cache::forget($key);
             return self::invalid();
         }
+        // Flagged after the sign-in started: same answer as the sign-in itself.
+        if (!empty($owner->password_change_required)) {
+            Cache::forget($key);
+            return ApiErrorResponder::respond(403, 'password_change_required', 'Choose a new password on the admin screen first');
+        }
 
         $subject = ApiLoginThrottle::subject($owner->getKey(), '');
         if ($blocked = ApiLoginThrottle::attempt($request, $audience, $subject)) {

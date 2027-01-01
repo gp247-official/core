@@ -67,6 +67,10 @@ final class ApiRefreshTokens
         if (!$owner || (int) $owner->status !== 1) {
             return ApiErrorResponder::unauthenticated();
         }
+        // An administrator who must choose a new password gets no new token.
+        if (!empty($owner->password_change_required)) {
+            return ApiErrorResponder::respond(403, 'password_change_required', 'Choose a new password on the admin screen first');
+        }
 
         $claimed = AdminApiRefreshToken::whereKey($row->id)->whereNull('used_at')->update(['used_at' => now()]);
         if ($claimed !== 1) {

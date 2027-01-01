@@ -218,15 +218,19 @@ class LoginController extends RootAdminController
         }
         $mayChangeEmail = $user->isRole('administrator');
         // WHY the e-mail too: password reset links go to it.
-        if ($typedPassword !== '' || ($mayChangeEmail && strcasecmp(trim((string) ($data['email'] ?? '')), (string) $user->email) !== 0)) {
+        $needsPassword = $typedPassword !== '' || ($mayChangeEmail && strcasecmp(trim((string) ($data['email'] ?? '')), (string) $user->email) !== 0);
+        $refuse = function (string $problem) use ($dataOrigin) {
+            // A form published before this field existed has no place for its error: say it at the password.
+            $field = array_key_exists('current_password', $dataOrigin) ? 'current_password' : 'password';
+
+            return redirect()->back()
+                ->withErrors([$field => $problem])
+                ->withInput(request()->except(self::PASSWORD_FIELDS));
+        };
+        if ($needsPassword) {
             $problem = $this->currentPasswordError($user, (string) ($dataOrigin['current_password'] ?? ''));
             if ($problem !== null) {
-                // A form published before this field existed has no place for its error: say it at the password.
-                $field = array_key_exists('current_password', $dataOrigin) ? 'current_password' : 'password';
-
-                return redirect()->back()
-                    ->withErrors([$field => $problem])
-                    ->withInput(request()->except(self::PASSWORD_FIELDS));
+                return $refuse($problem);
             }
         }
         //Edit
@@ -245,7 +249,24 @@ class LoginController extends RootAdminController
                 $dataUpdate['password_change_required'] = 0;
             }
         }
-        $user->update($dataUpdate);
+        $saved = $user->getConnection()->transaction(function () use ($user, $dataUpdate, $needsPassword): bool {
+            // WHY: the current password was checked against the row as it was read; only write while
+            // the account still has that very password.
+            if ($needsPassword) {
+                $stored = AdminUser::query()->whereKey($user->getKey())->lockForUpdate()->toBase()->value('password');
+                if (!hash_equals((string) $user->getRawOriginal('password'), (string) $stored)) {
+                    return false;
+                }
+            }
+            $user->update($dataUpdate);
+
+            return true;
+        });
+        if (!$saved) {
+            PersonalDataAudit::record('account_setting', 'refused', ['reason' => 'password_changed_meanwhile'], 'access', 'ACCESS');
+
+            return $refuse(gp247_language_render('admin.step_up.wrong_password'));
+        }
 
         return redirect(gp247_route_admin('admin.home'))->with('success', gp247_language_render('action.edit_success'));
     }
