@@ -190,7 +190,7 @@ chosen permissions and assert that an action is denied).
 > 📘 **Full guide:** [Updating GP247 and S-Cart](https://github.com/gp247-official/gp247-docs/blob/main/install-upgrade/update.md) · site still on 2.x: [Upgrading to the 3.x line](https://github.com/gp247-official/gp247-docs/blob/main/install-upgrade/upgrade.md).
 
 Update the package using the command: 
->`composer update gp247/core`
+>`composer update gp247/core -W`
 
 Then run the safe, non-destructive refresh (updates core, updates the shop
 schema when the shop module is installed, and rebuilds the caches): 

@@ -188,7 +188,7 @@ một thao tác bị từ chối).
 > 📘 **Hướng dẫn đầy đủ:** [Cập nhật GP247 và S-Cart](https://github.com/gp247-official/gp247-docs/blob/main/install-upgrade/update_vi.md) · site còn ở dòng 2.x: [Nâng cấp lên dòng 3.x](https://github.com/gp247-official/gp247-docs/blob/main/install-upgrade/upgrade_vi.md).
 
 Cập nhật gói bằng lệnh: 
->`composer update gp247/core`
+>`composer update gp247/core -W`
 
 Sau đó chạy lệnh refresh an toàn, không phá dữ liệu (cập nhật core, cập nhật
 schema shop nếu có module shop, và rebuild cache): 

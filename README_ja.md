@@ -189,7 +189,7 @@ GP247 3.x
 > 📘 **詳しいガイド：**[GP247 と S-Cart の更新](https://github.com/gp247-official/gp247-docs/blob/main/install-upgrade/update_ja.md) · 2.x 系のサイト：[3.x 系へのアップグレード](https://github.com/gp247-official/gp247-docs/blob/main/install-upgrade/upgrade_ja.md)。
 
 次のコマンドでパッケージをアップデートします：
->`composer update gp247/core`
+>`composer update gp247/core -W`
 
 その後、データを破壊しない安全なリフレッシュコマンドを実行します（core を更新し、shop
 モジュールがあれば shop のスキーマを更新し、キャッシュを再構築します）：
