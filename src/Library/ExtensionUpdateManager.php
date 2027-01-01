@@ -295,7 +295,7 @@ class ExtensionUpdateManager
         try {
             File::deleteDirectory(app_path($appPath));
             File::deleteDirectory(public_path($appPath));
-            File::copyDirectory($folderNew.'/public', public_path($appPath));
+            ExtensionAssetCopier::publish($folderNew.'/public', public_path($appPath), $type.'/'.$key);
             File::copyDirectory($folderNew, app_path($appPath));
             ExtensionPendingUpdate::invalidateOpcache(app_path($appPath));
 
@@ -681,9 +681,9 @@ class ExtensionUpdateManager
             File::deleteDirectory(app_path($appPath));
             File::deleteDirectory(public_path($appPath));
             File::copyDirectory($backupPath.'/app', app_path($appPath));
-            if (is_dir($backupPath.'/public')) {
-                File::copyDirectory($backupPath.'/public', public_path($appPath));
-            }
+            // WHY not a plain copy: the backup holds whatever was in public/, also a file
+            // that should never have been there.
+            ExtensionAssetCopier::publish($backupPath.'/public', public_path($appPath), $type.'/'.$key);
             return true;
         } catch (\Throwable $e) {
             gp247_report(msg: 'Extension restore error ('.$key.'): '.$e->getMessage().' — backup kept at '.$backupPath, channel: null);

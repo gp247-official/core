@@ -4,6 +4,7 @@ namespace GP247\Core\Support\Health;
 
 use GP247\Core\AdminShell\Domain\AdminAlertCheck;
 use GP247\Core\AdminShell\Infrastructure\AdminAlert;
+use GP247\Core\Library\ExtensionAssetCopier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 
@@ -80,6 +81,10 @@ class ExtensionAssetsCheck implements AdminAlertCheck
                 continue;
             }
             foreach (File::allFiles($source) as $file) {
+                // Left out of public/ on purpose, so not missing there.
+                if (ExtensionAssetCopier::isRefused($file->getFilename())) {
+                    continue;
+                }
                 if (!$this->sameFile($file->getPathname(), public_path($relative . '/' . $file->getRelativePathname()))) {
                     $missing[] = $row->group . '/' . $row->key;
                     break;

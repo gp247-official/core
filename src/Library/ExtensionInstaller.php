@@ -154,7 +154,8 @@ class ExtensionInstaller
      * public/GP247/<type>/<Key>, where the browser can reach them.
      *
      * The copy in public/ is derived: it is overwritten, exactly as the 1-click
-     * update does. An extension without a public/ folder has nothing to publish.
+     * update does. An extension without a public/ folder has nothing to publish. Files a
+     * web server could run are left out (ExtensionAssetCopier).
      *
      * @param string $groupType Plugins|Templates.
      * @param string $key       Extension key.
@@ -163,6 +164,7 @@ class ExtensionInstaller
      * @aidlc-unit system-cli
      * @aidlc-story US-PLG-local-install-publishes-assets
      * @aidlc-story US-CLI-extension-asset-repair
+     * @aidlc-story US-PLG-public-assets-never-executable
      * @aidlc-adr system-cli_service-extraction
      */
     public function publishAssets(string $groupType, string $key): array
@@ -191,11 +193,8 @@ class ExtensionInstaller
         }
 
         try {
-            $copied = File::copyDirectory($source, public_path($relative));
+            ExtensionAssetCopier::publish($source, public_path($relative), $groupType.'/'.$key);
         } catch (\Throwable $e) {
-            $copied = false;
-        }
-        if (!$copied) {
             $msg = 'Publish extension assets error: could not copy '.$source.' to '.public_path($relative);
             gp247_report(msg: $msg, channel: null);
             return ['error' => 1, 'msg' => $msg];
