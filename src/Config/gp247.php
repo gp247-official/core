@@ -1,6 +1,6 @@
 <?php
 return [
-    'core'                 => '3.28',
+    'core'                 => '3.29',
     'homepage'             => 'https://gp247.net',
     'name'                 => 'Core laravel admin for all systems',
     'github'               => 'https://github.com/gp247-official/core',
