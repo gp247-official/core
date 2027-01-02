@@ -31,9 +31,11 @@ class AdminPermission extends Model
      */
     public function passRequest(Request $request): bool
     {
+        // WHY the request's own route: on a Livewire update the permission middleware runs again
+        // for the page the component belongs to, while the current route is the update endpoint.
         return $this->passesFor(
             $request->method(),
-            \Route::getCurrentRoute()->uri,
+            (string) $request->route()?->uri(),
             $request->path()
         );
     }
