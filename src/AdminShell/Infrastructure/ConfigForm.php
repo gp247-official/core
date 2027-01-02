@@ -321,11 +321,50 @@ abstract class ConfigForm extends GP247AdminComponent
     }
 
     /**
+     * Boolean keys that choose between two named modes (Sandbox / Live) rather than turn
+     * something on or off. They are drawn as a two-sided switch that names both modes and
+     * colours the chosen one, instead of a checkbox the admin has to interpret.
+     *
+     * Per key: `on` / `off` = the mode for true / false, each with a `label` and a `tone`
+     * ('warning' = amber, 'success' = green); optional `label` replaces the row label, and
+     * optional `pending` is shown while the choice differs from the saved one. The key must
+     * also be declared 'bool' in fieldTypes() (an older core then shows its checkbox).
+     *
+     * @return array<string, array{on: array{label: string, tone?: string}, off: array{label: string, tone?: string}, label?: string, pending?: string}>
+     *
+     * @aidlc-unit admin-shell-rbac
+     * @aidlc-story US-AUI-config-form-sections
+     */
+    protected function modeSwitches(): array
+    {
+        return [];
+    }
+
+    /**
+     * @param string $key Config key.
+     * @return array<string, mixed>|null The two-sided switch of the key, or null when it has none.
+     */
+    public function modeSwitchOf(string $key): ?array
+    {
+        return $this->isBooleanType($key) ? ($this->modeSwitches()[$key] ?? null) : null;
+    }
+
+    /**
+     * @param string $key Boolean config key.
+     * @return bool Whether the value on screen differs from the one last loaded or saved.
+     */
+    public function isPending(string $key): bool
+    {
+        return (bool) ($this->values[$key] ?? false) !== (bool) ($this->original[$key] ?? false);
+    }
+
+    /**
      * Optional grouping of the keys into titled blocks, in display order.
      *
      * Each entry: `id` (slug, used in data-testid), `title`, optional `hint` (one line
      * under the title — the place for instructions that apply to the whole block instead of
      * repeating them on every field) and optional `badge` (short label such as "In use"),
+     * optional `tone` ('warning' | 'success') that colours the whole block to mark it as the active one,
      * plus the `keys` it holds in the order to show them. The block order wins over the
      * rows' `sort`. Keys no block claims are listed after the blocks; a block whose keys
      * are all absent is skipped. Empty (default) = one flat table, exactly as before.
@@ -334,7 +373,7 @@ abstract class ConfigForm extends GP247AdminComponent
      * not leave the admin guessing which field belongs to which environment, and every
      * payment plugin has the same need (ui-tailadmin.md P3).
      *
-     * @return array<int, array{id: string, title: string, hint?: string, badge?: string, keys: array<int, string>}>
+     * @return array<int, array{id: string, title: string, hint?: string, badge?: string, tone?: string, keys: array<int, string>}>
      *
      * @aidlc-unit admin-shell-rbac
      * @aidlc-story US-AUI-config-form-sections
@@ -349,7 +388,7 @@ abstract class ConfigForm extends GP247AdminComponent
      *
      * @param Collection<int, AdminConfig> $configs Base rows, sorted.
      * @return array<int, array<string, mixed>> Items of either
-     *         ['section' => true, 'id', 'title', 'hint', 'badge'] or ['config' => AdminConfig].
+     *         ['section' => true, 'id', 'title', 'hint', 'badge', 'tone'] or ['config' => AdminConfig, 'tone'?].
      *
      * @aidlc-unit admin-shell-rbac
      * @aidlc-story US-AUI-config-form-sections
@@ -372,16 +411,18 @@ abstract class ConfigForm extends GP247AdminComponent
             if ($present === []) {
                 continue;
             }
+            $tone = (string) ($section['tone'] ?? '');
             $rows[] = [
                 'section' => true,
                 'id' => (string) preg_replace('/[^a-z0-9-]+/', '-', strtolower((string) ($section['id'] ?? ''))),
                 'title' => (string) ($section['title'] ?? ''),
                 'hint' => (string) ($section['hint'] ?? ''),
                 'badge' => (string) ($section['badge'] ?? ''),
+                'tone' => $tone,
             ];
             foreach ($present as $key) {
                 $claimed[$key] = true;
-                $rows[] = ['config' => $byKey->get($key)];
+                $rows[] = ['config' => $byKey->get($key), 'tone' => $tone];
             }
         }
         foreach ($configs as $c) {
@@ -748,6 +789,12 @@ abstract class ConfigForm extends GP247AdminComponent
                 continue;
             }
             $this->persistValue($key, $this->values[$key] ?? null);
+            // WHY: the snapshot must follow each save. Left at the values of page load, changing a
+            // store's setting, saving, then changing it back looked "unchanged" and was not stored.
+            // Secrets keep their null entry (never copied into this public property).
+            if (($this->original[$key] ?? null) !== null) {
+                $this->original[$key] = $this->values[$key] ?? null;
+            }
         }
 
         $this->clearSecretBuffer();

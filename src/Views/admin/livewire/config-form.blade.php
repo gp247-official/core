@@ -75,17 +75,17 @@
         <div data-testid="config-form-readiness" class="mb-4 rounded-xl border p-4 {{ $box }}">
             @if ($pending === [])
                 <p data-testid="config-form-readiness-all-ok" class="text-sm font-medium text-green-700 dark:text-green-300">
-                    <i class="fas fa-circle-check"></i> {{ gp247_language_quickly('admin.config_form.readiness_all_ok', 'Everything needed is in place.') }}
+                    <i class="fas fa-check-circle"></i> {{ gp247_language_quickly('admin.config_form.readiness_all_ok', 'Everything needed is in place.') }}
                 </p>
             @else
                 <p class="mb-2 text-sm font-semibold text-gray-700 dark:text-gray-200">
-                    <i class="fas fa-list-check"></i> {{ gp247_language_quickly('admin.config_form.readiness_title', 'Check before use') }}
+                    <i class="fas fa-tasks"></i> {{ gp247_language_quickly('admin.config_form.readiness_title', 'Check before use') }}
                 </p>
                 <ul class="space-y-1">
                     @foreach ($pending as $check)
                         <li data-testid="config-form-readiness-item-{{ $check->key }}"
                             class="flex items-start gap-2 text-sm {{ $check->level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300' }}">
-                            <i class="fas {{ $check->level === 'error' ? 'fa-circle-xmark' : 'fa-triangle-exclamation' }} mt-1 shrink-0"></i>
+                            <i class="fas {{ $check->level === 'error' ? 'fa-times-circle' : 'fa-exclamation-triangle' }} mt-1 shrink-0"></i>
                             <span>
                                 {{ $check->message }}
                                 @if ($check->fixUrl !== '')
@@ -102,7 +102,7 @@
                     <summary class="cursor-pointer">{{ gp247_language_quickly('admin.config_form.readiness_passed', 'Already in place') }} ({{ count($passed) }})</summary>
                     <ul class="mt-2 space-y-1">
                         @foreach ($passed as $check)
-                            <li class="flex items-start gap-2"><i class="fas fa-circle-check mt-1 shrink-0 text-green-600"></i><span>{{ $check->message }}</span></li>
+                            <li class="flex items-start gap-2"><i class="fas fa-check-circle mt-1 shrink-0 text-green-600"></i><span>{{ $check->message }}</span></li>
                         @endforeach
                     </ul>
                 </details>
@@ -112,7 +112,7 @@
 
     {{-- Save feedback is shown by the global top-right notifications block
          (<x-gp247::toast>), so there is no inline notice pushing the layout. --}}
-    <div class="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
+    <div class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-700">
         <table data-testid="config-form-table" class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead class="bg-gray-50 dark:bg-gray-800">
                 <tr>
@@ -121,17 +121,29 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                @php
+                    // Colours of an active block (ConfigForm::sections() `tone`): tinted heading, solid
+                    // badge and a bar down the block. Only classes in the prebuilt admin.css (gp247.md §3a).
+                    $toneStyles = [
+                        'warning' => ['head' => 'bg-amber-50 dark:bg-amber-900/20', 'bar' => 'bg-amber-500', 'badge' => 'bg-amber-500 text-gray-900'],
+                        'success' => ['head' => 'bg-green-50 dark:bg-green-900/20', 'bar' => 'bg-green-600', 'badge' => 'bg-green-700 text-white'],
+                    ];
+                @endphp
                 @forelse ($rows as $i => $row)
+                    @php $tone = $toneStyles[$row['tone'] ?? ''] ?? null; @endphp
                     @if (!empty($row['section']))
                     {{-- Block heading from ConfigForm::sections() — groups parallel key sets
                          (e.g. sandbox / live credentials) so no field is ambiguous. --}}
-                    <tr wire:key="cfg-section-{{ $row['id'] }}" data-testid="config-form-section-{{ $row['id'] }}" class="bg-gray-50 dark:bg-gray-800">
+                    <tr wire:key="cfg-section-{{ $row['id'] }}" data-testid="config-form-section-{{ $row['id'] }}" class="{{ $tone['head'] ?? 'bg-gray-50 dark:bg-gray-800' }}">
                         {{-- font-semibold on the title only: font-normal is not in the prebuilt admin.css,
                              so the hint and badge must not inherit a bold cell (gp247.md §3a). --}}
-                        <td colspan="2" class="px-5 py-3 text-left text-sm text-gray-700 dark:text-gray-200">
+                        <td colspan="2" class="relative px-5 py-3 text-left text-sm text-gray-700 dark:text-gray-200">
+                            @if ($tone)
+                                <span aria-hidden="true" class="absolute {{ $tone['bar'] }}" style="top:0;bottom:0;inset-inline-start:0;width:4px"></span>
+                            @endif
                             <span class="font-semibold">{{ $row['title'] }}</span>
                             @if ($row['badge'] !== '')
-                                <span data-testid="config-form-section-badge-{{ $row['id'] }}" class="ml-1 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-xs text-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-blue-400">{{ $row['badge'] }}</span>
+                                <span data-testid="config-form-section-badge-{{ $row['id'] }}" class="ml-1 rounded-full px-2 py-0.5 text-xs {{ $tone ? 'font-semibold ' . $tone['badge'] : 'border border-gray-200 bg-white text-blue-600 dark:border-gray-700 dark:bg-gray-800 dark:text-blue-400' }}">@if ($tone)<i class="fas fa-check-circle" aria-hidden="true"></i> @endif{{ $row['badge'] }}</span>
                             @endif
                             @if ($row['hint'] !== '')
                                 <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">{{ $row['hint'] }}</p>
@@ -139,10 +151,17 @@
                         </td>
                     </tr>
                     @else
-                    @php $config = $row['config']; $type = $types[$config->key] ?? 'text'; @endphp
+                    @php $config = $row['config']; $type = $types[$config->key] ?? 'text'; $switch = $this->modeSwitchOf($config->key); @endphp
                     <tr wire:key="cfg-{{ $config->key }}-{{ $subStoreScope ? 'sub' : 'base' }}" class="{{ $i % 2 ? 'bg-gray-50/50 dark:bg-gray-800/40' : 'bg-white dark:bg-gray-800' }}">
-                        <td class="px-5 py-3 align-middle text-sm text-gray-700 dark:text-gray-200">
-                            {!! gp247_language_label($config->detail ?: $config->key) !!}
+                        <td class="relative px-5 py-3 align-middle text-sm text-gray-700 dark:text-gray-200">
+                            @if ($tone)
+                                <span aria-hidden="true" class="absolute {{ $tone['bar'] }}" style="top:0;bottom:0;inset-inline-start:0;width:4px"></span>
+                            @endif
+                            @if (!empty($switch['label']))
+                                {{ $switch['label'] }}
+                            @else
+                                {!! gp247_language_label($config->detail ?: $config->key) !!}
+                            @endif
                             @if (!empty($hints[$config->key] ?? ''))
                                 <span class="ml-1 text-xs font-normal text-gray-400 dark:text-gray-500">{{ $hints[$config->key] }}</span>
                             @endif
@@ -161,7 +180,7 @@
                                 @php $lock = $locked[$config->key]; @endphp
                                 <div class="flex items-center justify-between gap-3">
                                     <fieldset disabled class="m-0 min-w-0 flex-1 border-0 p-0 opacity-70" data-testid="config-form-locked-{{ $config->key }}">
-                                        @include('gp247-admin::partials.config-field', ['key' => $config->key, 'type' => $type, 'options' => $options[$config->key] ?? []])
+                                        @include('gp247-admin::partials.config-field', ['key' => $config->key, 'type' => $type, 'options' => $options[$config->key] ?? [], 'switch' => $switch])
                                     </fieldset>
                                     @if (!empty($lock['url']))
                                         <a href="{{ $lock['url'] }}" title="{{ $lock['label'] ?? '' }}" data-testid="config-form-unlock-{{ $config->key }}"
@@ -182,6 +201,8 @@
                                     'key' => $config->key,
                                     'type' => $type,
                                     'options' => $options[$config->key] ?? [],
+                                    'switch' => $switch,
+                                    'switchPending' => $switch !== null && $this->isPending($config->key),
                                     'placeholder' => $secretState ? gp247_language_quickly('admin.config.secret_keep_placeholder', 'Leave blank to keep the saved value') : $this->placeholderOf($config->key),
                                 ])
                                 {{-- A screen that refuses a value (e.g. Password policy) reports it on the field. --}}

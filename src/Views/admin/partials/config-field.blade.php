@@ -8,9 +8,41 @@
     @aidlc-adr ADR-005
 
     Variables: $key (string), $type (bool|number|select|password|text), $options (array, for "select"),
-      $placeholder (string, optional — hint text for number/password/text inputs; default '').
+      $placeholder (string, optional — hint text for number/password/text inputs; default ''),
+      $switch (array|null, optional — ConfigForm::modeSwitches() entry: draws a bool as a two-sided switch),
+      $switchPending (bool, optional — the switch differs from the saved value).
 --}}
-@if ($type === 'toggle')
+@if ($type === 'bool' && !empty($switch))
+    {{-- Two named modes side by side; the coloured thumb slides to the chosen one. Changing it only
+         updates the form buffer (re-rendering the blocks below) — save() still does the writing.
+         Thumb geometry is inline: those utilities are not in the prebuilt admin.css (gp247.md §3a). --}}
+    @php
+        $switchOn = (bool) ($this->values[$key] ?? false);
+        $switchTone = ($switch[$switchOn ? 'on' : 'off']['tone'] ?? '');
+        $switchThumb = ['warning' => 'bg-amber-500', 'success' => 'bg-green-700'][$switchTone] ?? 'bg-blue-600';
+        $switchText = $switchTone === 'warning' ? 'text-gray-900' : 'text-white';
+    @endphp
+    <div role="group" aria-label="{{ $switch['label'] ?? '' }}" data-testid="config-form-switch-{{ $key }}"
+        class="relative grid w-full grid-cols-2 rounded-lg border border-gray-200 bg-gray-100 p-1 dark:border-gray-600 dark:bg-gray-700" style="min-width:14rem">
+        <span aria-hidden="true" class="absolute rounded-md shadow transition-all {{ $switchThumb }}"
+            style="top:0.25rem;bottom:0.25rem;width:calc(50% - 0.25rem);inset-inline-start:{{ $switchOn ? '0.25rem' : '50%' }}"></span>
+        @foreach (['on' => true, 'off' => false] as $side => $state)
+            <button type="button" wire:click="$set('values.{{ $key }}', {{ $state ? 'true' : 'false' }})"
+                aria-pressed="{{ $switchOn === $state ? 'true' : 'false' }}" data-testid="config-form-switch-{{ $key }}-{{ $side }}"
+                class="relative z-10 inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 {{ $switchOn === $state ? 'font-semibold ' . $switchText : 'font-medium text-gray-500 hover:text-gray-700 dark:text-gray-300' }}">
+                @if ($switchOn === $state)
+                    <i class="fas fa-check-circle" aria-hidden="true"></i>
+                @endif
+                {{ $switch[$side]['label'] ?? '' }}
+            </button>
+        @endforeach
+    </div>
+    @if (!empty($switchPending) && !empty($switch['pending']))
+        <p data-testid="config-form-switch-pending-{{ $key }}" role="status" class="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+            <i class="fas fa-exclamation-triangle" aria-hidden="true"></i> {{ $switch['pending'] }}
+        </p>
+    @endif
+@elseif ($type === 'toggle')
     {{-- On/off switch (same boolean binding as a checkbox, styled as a slider).
          The knob is a real element (not an ::after pseudo) so it relies only on
          standard utilities the build is known to emit. --}}
